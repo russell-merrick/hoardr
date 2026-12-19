@@ -2104,6 +2104,8 @@ function bind() {
     }
   });
   $("crate-delete").addEventListener("click", () => confirmDeleteActiveCrate());
+  if ($("crate-rename")) $("crate-rename").addEventListener("click", () => renameActiveCrate());
+  if ($("crate-duplicate")) $("crate-duplicate").addEventListener("click", () => duplicateActiveCrate());
   $("confirm-yes").addEventListener("click", () => resolveConfirm(true));
   $("confirm-no").addEventListener("click", () => resolveConfirm(false));
   $("confirm-modal").addEventListener("click", (event) => {
@@ -3035,6 +3037,8 @@ function renderCrateSidebar() {
   }
   const active = cratesList.find((c) => c.id === activeCrateId) || null;
   $("crate-delete").disabled = !active;
+  if ($("crate-rename")) $("crate-rename").disabled = !active;
+  if ($("crate-duplicate")) $("crate-duplicate").disabled = !active;
   const openRerollBtn = $("crate-open-reroll");
   if (openRerollBtn) {
     openRerollBtn.disabled = !active;
@@ -3137,6 +3141,48 @@ async function createNewCrate() {
   input.value = "";
   activeCrateId = created.id;
   await loadCrates();
+}
+
+async function renameActiveCrate() {
+  if (!activeCrateId) return;
+  const active = cratesList.find((c) => c.id === activeCrateId);
+  if (!active) return;
+  const raw = window.prompt("Rename bundle:", active.name);
+  if (raw == null) return;
+  const name = raw.trim();
+  if (!name || name === active.name) return;
+  const res = await fetch(`/api/crates/${activeCrateId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    $("now-path").textContent = err.detail || "Could not rename bundle.";
+    return;
+  }
+  await loadCrates();
+  $("now-path").textContent = `Renamed bundle to "${name}".`;
+}
+
+async function duplicateActiveCrate() {
+  if (!activeCrateId) return;
+  const active = cratesList.find((c) => c.id === activeCrateId);
+  if (!active) return;
+  const res = await fetch(`/api/crates/${activeCrateId}/duplicate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({}),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    $("now-path").textContent = err.detail || "Could not duplicate bundle.";
+    return;
+  }
+  const cloned = await res.json();
+  activeCrateId = cloned.id;
+  await loadCrates();
+  $("now-path").textContent = `Duplicated bundle as "${cloned.name}".`;
 }
 
 async function confirmDeleteActiveCrate() {

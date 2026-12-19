@@ -1170,6 +1170,144 @@ def create_crate(conn: sqlite3.Connection, name: str) -> dict[str, Any]:
     return {"id": int(row["id"]), "name": row["name"], "created_at": row["created_at"]}
 
 
+def rename_crate(conn: sqlite3.Connection, crate_id: int, new_name: str) -> dict[str, Any] | None:
+    """Rename an existing Bundle and keep any embedded Reroll session name in sync."""
+    cleaned = " ".join((new_name or "").strip().split())
+    if not cleaned:
+        raise ValueError("bundle name cannot be empty")
+    row = conn.execute(
+        "SELECT id, name, created_at, session_json, updated_at FROM crates WHERE id = ?",
+        (int(crate_id),),
+    ).fetchone()
+    if row is None:
+        return None
+    conflict = conn.execute(
+        "SELECT id FROM crates WHERE name = ? COLLATE NOCASE AND id != ?",
+        (cleaned, int(crate_id)),
+    ).fetchone()
+    if conflict is not None:
+        raise ValueError("a bundle with that name already exists")
+
+    raw_session = row["session_json"] or ""
+    updated_session = raw_session
+    if raw_session:
+        try:
+            parsed = json.loads(raw_session)
+            if isinstance(parsed, dict):
+                parsed["name"] = cleaned
+                updated_session = json.dumps(parsed, ensure_ascii=False)
+        except json.JSONDecodeError:
+            pass
+
+    conn.execute(
+        "UPDATE crates SET name = ?, session_json = ?, updated_at = datetime('now') WHERE id = ?",
+        (cleaned, updated_session, int(crate_id)),
+    )
+    conn.commit()
+    count = conn.execute(
+        "SELECT COUNT(*) AS n FROM crate_items WHERE crate_id = ?",
+        (int(crate_id),),
+    ).fetchone()["n"]
+    refreshed = conn.execute(
+        "SELECT id, name, created_at, updated_at, session_json FROM crates WHERE id = ?",
+        (int(crate_id),),
+    ).fetchone()
+    return {
+        "id": int(refreshed["id"]),
+        "name": refreshed["name"],
+        "created_at": refreshed["created_at"],
+        "updated_at": refreshed["updated_at"] or refreshed["created_at"],
+        "count": int(count),
+        "has_session": bool(refreshed["session_json"]),
+    }
+
+
+def duplicate_crate(
+    conn: sqlite3.Connection,
+    crate_id: int,
+    new_name: str | None = None,
+) -> dict[str, Any] | None:
+    """Clone a Bundle along with all its items and any saved Reroll session."""
+    row = conn.execute(
+        "SELECT id, name, session_json FROM crates WHERE id = ?",
+        (int(crate_id),),
+    ).fetchone()
+    if row is None:
+        return None
+
+    explicit = " ".join((new_name or "").strip().split())
+    if explicit:
+        conflict = conn.execute(
+            "SELECT id FROM crates WHERE name = ? COLLATE NOCASE",
+            (explicit,),
+        ).fetchone()
+        if conflict is not None:
+            raise ValueError("a bundle with that name already exists")
+        target_name = explicit
+    else:
+        base = str(row["name"]).strip() or "Bundle"
+        candidate = f"{base} (copy)"
+        idx = 2
+        while (
+            conn.execute(
+                "SELECT 1 FROM crates WHERE name = ? COLLATE NOCASE",
+                (candidate,),
+            ).fetchone()
+            is not None
+        ):
+            candidate = f"{base} (copy {idx})"
+            idx += 1
+        target_name = candidate
+
+    cur = conn.execute(
+        "INSERT INTO crates (name, session_json, updated_at) VALUES (?, '', datetime('now'))",
+        (target_name,),
+    )
+    new_id = int(cur.lastrowid)
+
+    raw_session = row["session_json"] or ""
+    if raw_session:
+        cloned_session = raw_session
+        try:
+            parsed = json.loads(raw_session)
+            if isinstance(parsed, dict):
+                parsed["name"] = target_name
+                parsed["crate_id"] = new_id
+                cloned_session = json.dumps(parsed, ensure_ascii=False)
+        except json.JSONDecodeError:
+            pass
+        conn.execute(
+            "UPDATE crates SET session_json = ? WHERE id = ?",
+            (cloned_session, new_id),
+        )
+
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO crate_items (crate_id, sample_id, added_at)
+        SELECT ?, sample_id, added_at FROM crate_items WHERE crate_id = ?
+        """,
+        (new_id, int(crate_id)),
+    )
+    conn.commit()
+
+    count = conn.execute(
+        "SELECT COUNT(*) AS n FROM crate_items WHERE crate_id = ?",
+        (new_id,),
+    ).fetchone()["n"]
+    created = conn.execute(
+        "SELECT id, name, created_at, updated_at, session_json FROM crates WHERE id = ?",
+        (new_id,),
+    ).fetchone()
+    return {
+        "id": int(created["id"]),
+        "name": created["name"],
+        "created_at": created["created_at"],
+        "updated_at": created["updated_at"] or created["created_at"],
+        "count": int(count),
+        "has_session": bool(created["session_json"]),
+    }
+
+
 def delete_crate(conn: sqlite3.Connection, crate_id: int) -> bool:
     conn.execute("DELETE FROM crate_items WHERE crate_id = ?", (int(crate_id),))
     cur = conn.execute("DELETE FROM crates WHERE id = ?", (int(crate_id),))

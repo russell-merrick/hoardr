@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import sys
 import tempfile
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,11 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Upload
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 
+from hoarder.cache_cleanup import (
+    default_resample_sessions_dir,
+    prune_link_temp_wavs,
+    prune_resample_sessions,
+)
 from hoarder.clipboard import copy_file
 from hoarder.db import (
     EXCLUDED_CLAUSE,
@@ -36,7 +42,7 @@ from hoarder.roles import decode as decode_roles
 from hoarder.roots import AUDIO_EXT, PRESET_EXT, default_bounces_dir, is_under_root, preview_path_for
 from hoarder.stretch import browser_wav, ffmpeg_available, stretch_audio
 
-SESSION_ROOT = Path(tempfile.gettempdir()) / "hoarder-resample-sessions"
+SESSION_ROOT = default_resample_sessions_dir()
 SESSION_ROOT.mkdir(parents=True, exist_ok=True)
 
 _DRUM_EXCLUDE = frozenset({"kick", "hat", "snare", "clap", "shaker", "tom", "cymbal", "perc", "fx", "riser", "build", "noise"})
@@ -79,6 +85,7 @@ def _open_session(
     sample_id: int | None = None,
     known_key: str = "",
     known_bpm: float | None = None,
+    upload_dir: Path | None = None,
 ) -> dict[str, Any]:
     from hoarder.resample.analyze import analyzer_backend
     from hoarder.resample.cache import analyze_cached
@@ -93,11 +100,17 @@ def _open_session(
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(400, f"Could not read audio: {exc}") from exc
     sid = uuid.uuid4().hex[:12]
-    _session_registry(request)[sid] = {
+    now = time.time()
+    reg = _session_registry(request)
+    reg[sid] = {
         "path": path.resolve(),
         "filename": filename,
         "sample_id": sample_id,
+        "created_at": now,
+        "last_access": now,
+        "upload_dir": upload_dir.resolve() if upload_dir is not None else None,
     }
+    prune_resample_sessions(SESSION_ROOT, reg, now=now)
     return {
         "session_id": sid,
         "sample_id": sample_id,
@@ -319,6 +332,7 @@ def create_resample_router() -> APIRouter:
             dest,
             filename=file.filename or dest.name,
             sample_id=None,
+            upload_dir=sid_dir,
         )
 
     @router.get("/source/{session_id}")
@@ -328,9 +342,13 @@ def create_resample_router() -> APIRouter:
         semitones: float = Query(0.0, ge=-12.0, le=12.0),
         formant: bool = Query(True),
     ):
-        entry = _session_registry(request).get(session_id)
+        reg = _session_registry(request)
+        now = time.time()
+        prune_resample_sessions(SESSION_ROOT, reg, now=now)
+        entry = reg.get(session_id)
         if not entry:
             raise HTTPException(404, "Session expired. Pick the sample again.")
+        entry["last_access"] = now
         path: Path = entry["path"]
         if not path.is_file():
             raise HTTPException(404, "Source file missing")
@@ -462,6 +480,7 @@ def create_resample_router() -> APIRouter:
         directory.mkdir(parents=True, exist_ok=True)
         dest = directory / f"resample_{uuid.uuid4().hex[:12]}.wav"
         dest.write_bytes(await file.read())
+        prune_link_temp_wavs(directory)
         beats = float(max(1, bars)) * float(snap.get("meter", [4, 4])[0] or 4)
         message = {
             "type": "preview",

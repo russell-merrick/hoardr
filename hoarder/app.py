@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from hoarder import __version__, telemetry
+from hoarder.cache_cleanup import cleanup_all_caches, prune_link_temp_wavs
 from hoarder.clipboard import copy_file
 from hoarder.db import (
     EXCLUDED_CLAUSE,
@@ -30,6 +31,7 @@ from hoarder.db import (
     counts_by_root,
     create_crate,
     delete_crate,
+    duplicate_crate,
     get_crate_items,
     get_sample,
     init_db,
@@ -38,6 +40,7 @@ from hoarder.db import (
     query_samples,
     random_sample,
     remove_from_crate,
+    rename_crate,
     row_dict,
     set_folder_excluded,
     set_sample_favorite,
@@ -146,6 +149,10 @@ def create_app(
     async def lifespan(_app: FastAPI):
         init_db(database)
         backfill_roles(database)
+        try:
+            await asyncio.to_thread(cleanup_all_caches)
+        except Exception:
+            pass
         link = None
         if link_port is not None:
             link = LinkServer(port=link_port)
@@ -737,6 +744,32 @@ def create_app(
         finally:
             conn.close()
 
+    @app.patch("/api/crates/{crate_id}")
+    def api_crates_rename(crate_id: int, body: CrateRename) -> dict:
+        conn = connect(database)
+        try:
+            renamed = rename_crate(conn, crate_id, body.name)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        finally:
+            conn.close()
+        if renamed is None:
+            raise HTTPException(404, "crate not found")
+        return renamed
+
+    @app.post("/api/crates/{crate_id}/duplicate")
+    def api_crates_duplicate(crate_id: int, body: CrateDuplicate | None = None) -> dict:
+        conn = connect(database)
+        try:
+            cloned = duplicate_crate(conn, crate_id, body.name if body is not None else None)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        finally:
+            conn.close()
+        if cloned is None:
+            raise HTTPException(404, "crate not found")
+        return cloned
+
     @app.delete("/api/crates/{crate_id}")
     def api_crates_delete(crate_id: int) -> dict:
         conn = connect(database)
@@ -869,6 +902,7 @@ def _trim_wav(path: Path, seconds: float) -> Path:
         out.setsampwidth(width)
         out.setframerate(rate)
         out.writeframes(data)
+    prune_link_temp_wavs(directory)
     return dest
 
 
@@ -966,6 +1000,14 @@ class SampleFavorite(BaseModel):
 
 class CrateCreate(BaseModel):
     name: str
+
+
+class CrateRename(BaseModel):
+    name: str
+
+
+class CrateDuplicate(BaseModel):
+    name: str | None = None
 
 
 class CrateItemAdd(BaseModel):
@@ -1081,7 +1123,7 @@ def _audio_source(path: Path) -> Path:
         if not wav.is_file():
             raise HTTPException(
                 404,
-                "preset preview WAV not rendered yet (run `abl presets render-previews`)",
+                "No preview audio found for this preset. Serum presets render automatically when Serum and dawdreamer are installed; other preset formats need a matching preview WAV.",
             )
         return wav
     return path

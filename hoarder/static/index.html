@@ -17,7 +17,7 @@
     } catch (err) {}
   </script>
   <link rel="stylesheet" href="/static/themes.css?v=1" />
-  <link rel="stylesheet" href="/static/styles.css?v=61" />
+  <link rel="stylesheet" href="/static/styles.css?v=62" />
 </head>
 <body>
   <div class="app">
@@ -213,6 +213,8 @@
           <div class="crate-head-top">
             <h2 id="crate-title">Bundle</h2>
             <select id="crate-select" class="crate-select" aria-label="Active bundle"></select>
+            <button type="button" class="btn ghost crate-act" id="crate-rename" title="Rename active bundle" disabled>Ren</button>
+            <button type="button" class="btn ghost crate-act" id="crate-duplicate" title="Duplicate active bundle" disabled>Dup</button>
             <button type="button" class="btn ghost crate-del" id="crate-delete" title="Delete active bundle">Del</button>
             <button type="button" class="catalog-close" id="crate-close" aria-label="Hide bundle sidebar" title="Hide bundle sidebar">×</button>
           </div>
@@ -367,6 +369,6 @@
     </div>
   </div>
   <div id="drag-ghost" class="drag-ghost" hidden></div>
-  <script src="/static/app.js?v=68"></script>
+  <script src="/static/app.js?v=69"></script>
 </body>
 </html>

@@ -22,6 +22,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from hoarder import telemetry
+from hoarder.cache_cleanup import prune_link_temp_wavs, prune_serum_cache
 from hoarder.db import connect, delete_crate, get_crate, list_crates
 from hoarder.dragdrop import drag_file, drag_files
 from hoarder.link import LinkDown
@@ -880,6 +881,7 @@ def create_reroll_router() -> APIRouter:
             raise HTTPException(500, "render missing wav")
         result["url"] = f"/api/reroll/serum/audio?path={Path(wav).name}"
         result["role"] = body.role
+        prune_serum_cache(HOST_CACHE)
         return result
 
     @router.post("/serum/open")
@@ -1205,6 +1207,7 @@ def create_reroll_router() -> APIRouter:
         directory.mkdir(parents=True, exist_ok=True)
         dest = directory / f"reroll_{uuid.uuid4().hex[:12]}.wav"
         dest.write_bytes(await file.read())
+        prune_link_temp_wavs(directory)
         beats = float(max(1, bars)) * float(snap.get("meter", [4, 4])[0] or 4)
         message = {
             "type": "preview",
