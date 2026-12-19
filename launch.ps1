@@ -1,4 +1,4 @@
-# Start Hoarder if it is not already up, then open it in an app window.
+# Start Hoardr if it is not already up, then open it in an app window.
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
@@ -72,7 +72,7 @@ function Stop-StaleHoarder($status) {
 
 function Show-Fail([string]$message) {
     Add-Type -AssemblyName System.Windows.Forms
-    [System.Windows.Forms.MessageBox]::Show($message, "Hoarder") | Out-Null
+    [System.Windows.Forms.MessageBox]::Show($message, "Hoardr") | Out-Null
 }
 
 $status = Get-HoarderStatus
@@ -98,7 +98,7 @@ if (-not $alreadyUp) {
         if (Test-Path $pythonw) { $python = $pythonw } else { $python = $cmd.Source }
     }
     if (-not $python) {
-        Show-Fail "Python was not found on PATH, so Hoarder could not start."
+        Show-Fail "Python was not found on PATH, so Hoardr could not start."
         exit 1
     }
     $log = Join-Path $env:TEMP "hoarder-launch.log"
@@ -112,7 +112,7 @@ $edge = @(
     "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe"
 ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
 if (-not $edge) {
-    Show-Fail "Microsoft Edge was not found, so the Hoarder window could not open."
+    Show-Fail "Microsoft Edge was not found, so the Hoardr window could not open."
     exit 1
 }
 
@@ -124,7 +124,7 @@ if (-not $alreadyUp) {
     }
 }
 
-$profile = Join-Path $env:LOCALAPPDATA "Hoarder\edge"
+$profile = Join-Path $env:LOCALAPPDATA "Hoardr\browser-profile"
 New-Item -ItemType Directory -Force -Path $profile | Out-Null
 $edgeArgs = "--app=$targetUrl --user-data-dir=`"$profile`" --disable-extensions --no-first-run --no-default-browser-check"
 

@@ -1,62 +1,96 @@
 #!/bin/bash
-# Start Hoarder if it is not already up, then open it in an app window.
+# Start Hoardr if it is not already up, then open it in an app window.
 set -u
 
 # GUI launches from Finder start with a minimal PATH that omits Homebrew and Python frameworks.
 export PATH="/opt/homebrew/bin:/usr/local/bin:/Library/Frameworks/Python.framework/Versions/Current/bin:$HOME/.local/bin:$PATH"
 
 root="$(cd "$(dirname "$0")/../../.." && pwd)"
-url="http://127.0.0.1:8770"
-log="$HOME/Library/Logs/Hoarder/launch.log"
-profile="$HOME/Library/Application Support/Hoarder/browser"
+port="8770"
+url="http://127.0.0.1:${port}"
+support="$HOME/Library/Application Support/Hoardr"
+log="$HOME/Library/Logs/Hoardr/launch.log"
+profile="$support/browser-profile"
+win_state="$support/window-state.json"
 
 say() {
   osascript - "$1" <<'EOF' >/dev/null 2>&1 || true
 on run argv
-  display dialog (item 1 of argv) with title "Hoarder" buttons {"OK"} default button 1 with icon caution
+  display dialog (item 1 of argv) with title "Hoardr" buttons {"OK"} default button 1 with icon caution
 end run
 EOF
 }
 
-up() {
-  curl -sf --max-time 0.4 "$url/api/status" >/dev/null 2>&1
+find_python() {
+  if [[ -x "$root/.venv/bin/python" ]]; then
+    printf '%s\n' "$root/.venv/bin/python"
+  elif command -v python3 >/dev/null 2>&1; then
+    command -v python3
+  elif command -v python >/dev/null 2>&1; then
+    command -v python
+  fi
 }
 
-if ! up; then
-  python=""
-  if [[ -x "$root/.venv/bin/python" ]]; then
-    python="$root/.venv/bin/python"
-  elif command -v python3 >/dev/null 2>&1; then
-    python="$(command -v python3)"
-  elif command -v python >/dev/null 2>&1; then
-    python="$(command -v python)"
-  else
-    say "Python was not found, so Hoarder could not start."
+status_json() {
+  curl -sf --max-time 0.45 "$url/api/status" 2>/dev/null
+}
+
+python="$(find_python)"
+status="$(status_json || true)"
+already_up=0
+
+if [[ -n "$status" ]]; then
+  already_up=1
+  if [[ -n "$python" ]]; then
+    stale_pid="$("$python" - "$root/hoarder" "$status" <<'PY' 2>/dev/null || true
+import json, pathlib, sys
+pkg = pathlib.Path(sys.argv[1])
+try:
+    st = json.loads(sys.argv[2])
+except Exception:
+    sys.exit(0)
+server_mt = float(st.get("code_mtime") or 0)
+latest = 0.0
+for p in pkg.rglob("*.py"):
+    try:
+        mt = p.stat().st_mtime
+        if mt > latest:
+            latest = mt
+    except OSError:
+        pass
+if server_mt <= 0 or latest > server_mt + 1.0:
+    pid = st.get("pid")
+    if isinstance(pid, int) and pid > 0:
+        print(pid)
+PY
+)"
+    if [[ -n "$stale_pid" ]]; then
+      comm="$(ps -p "$stale_pid" -o comm= 2>/dev/null || true)"
+      if [[ "$comm" == *python* || "$comm" == *Python* ]]; then
+        kill "$stale_pid" >/dev/null 2>&1 || true
+        for _ in $(seq 1 50); do
+          if ! curl -sf --max-time 0.15 "$url/api/status" >/dev/null 2>&1; then
+            already_up=0
+            break
+          fi
+          sleep 0.05
+        done
+      fi
+    fi
+  fi
+fi
+
+if [[ "$already_up" -eq 0 ]]; then
+  if [[ -z "$python" ]]; then
+    say "Python was not found, so Hoardr could not start."
     exit 1
   fi
   mkdir -p "$(dirname "$log")"
   : >"$log"
   cd "$root" || exit 1
   # nohup ignores the hangup sent when this launcher exits.
-  nohup "$python" -m hoarder >>"$log" 2>&1 &
+  nohup "$python" -m hoarder --port "$port" --no-browser >>"$log" 2>&1 &
   disown >/dev/null 2>&1 || true
-  deadline=$((SECONDS + 25))
-  while (( SECONDS < deadline )); do
-    if up; then
-      break
-    fi
-    sleep 0.25
-  done
-  if ! up; then
-    detail=""
-    if [[ -f "$log" ]]; then
-      detail="$(tail -c 500 "$log" 2>/dev/null || true)"
-    fi
-    say "Hoarder did not start.
-
-$detail"
-    exit 1
-  fi
 fi
 
 browser=""
@@ -72,20 +106,101 @@ do
   fi
 done
 
+target_url="$url"
+splash="$root/hoarder/static/splash.html"
+if [[ "$already_up" -eq 0 && -f "$splash" && -n "$browser" && -n "$python" ]]; then
+  splash_uri="$("$python" - "$splash" "$port" <<'PY' 2>/dev/null || true
+import pathlib, sys
+print(f"{pathlib.Path(sys.argv[1]).resolve().as_uri()}?port={sys.argv[2]}")
+PY
+)"
+  if [[ -n "$splash_uri" ]]; then
+    target_url="$splash_uri"
+  fi
+elif [[ "$already_up" -eq 0 ]]; then
+  deadline=$((SECONDS + 25))
+  while (( SECONDS < deadline )); do
+    if curl -sf --max-time 0.4 "$url/api/status" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.25
+  done
+  if ! curl -sf --max-time 0.4 "$url/api/status" >/dev/null 2>&1; then
+    detail=""
+    if [[ -f "$log" ]]; then
+      detail="$(tail -c 500 "$log" 2>/dev/null || true)"
+    fi
+    say "Hoardr did not start.
+
+$detail"
+    exit 1
+  fi
+fi
+
 if [[ -z "$browser" ]]; then
   open "$url"
-  say "Hoarder is open in your browser. Install Microsoft Edge or Google Chrome for a window without tabs or an address bar."
+  say "Hoardr is open in your browser. Install Microsoft Edge or Google Chrome for a window without tabs or an address bar."
   exit 0
 fi
 
 mkdir -p "$profile"
-# The browser stores the last size and position in this profile. A fixed size on every launch would replace it.
 size_args=()
-prefs="$profile/Default/Preferences"
-if [[ ! -f "$prefs" ]] || ! grep -q '"app_window_placement"' "$prefs" 2>/dev/null; then
+if [[ -n "$python" ]]; then
+  while IFS= read -r arg; do
+    [[ -n "$arg" ]] && size_args+=("$arg")
+  done < <("$python" - "$win_state" "$profile" <<'PY' 2>/dev/null || true
+import json, pathlib, sys
+ws_path = pathlib.Path(sys.argv[1])
+profile = pathlib.Path(sys.argv[2])
+args = []
+if ws_path.is_file():
+    try:
+        ws = json.loads(ws_path.read_text(encoding="utf-8"))
+        if isinstance(ws, dict):
+            if ws.get("fullscreen"):
+                args = ["--start-fullscreen"]
+            elif ws.get("maximized"):
+                args = ["--start-maximized"]
+            elif int(ws.get("width") or 0) >= 320 and int(ws.get("height") or 0) >= 240:
+                args = [f"--window-size={int(ws['width'])},{int(ws['height'])}"]
+                if ws.get("left") is not None and ws.get("top") is not None:
+                    args.append(f"--window-position={int(ws['left'])},{int(ws['top'])}")
+    except Exception:
+        pass
+if not args:
+    prefs = profile / "Default" / "Preferences"
+    if prefs.is_file():
+        try:
+            data = json.loads(prefs.read_text(encoding="utf-8"))
+            b = data.get("browser") or {}
+            app_p = b.get("app_window_placement") or {}
+            place = next((v for k, v in app_p.items() if "127.0.0.1" in k or "localhost" in k), None)
+            if place is None and app_p:
+                place = next(iter(app_p.values()))
+            if not isinstance(place, dict):
+                place = b.get("window_placement") if isinstance(b.get("window_placement"), dict) else None
+            if isinstance(place, dict):
+                if place.get("maximized"):
+                    args = ["--start-maximized"]
+                elif all(k in place for k in ("left", "top", "right", "bottom")):
+                    w = int(place["right"]) - int(place["left"])
+                    h = int(place["bottom"]) - int(place["top"])
+                    if w >= 320 and h >= 240:
+                        args = [f"--window-size={w},{h}", f"--window-position={int(place['left'])},{int(place['top'])}"]
+        except Exception:
+            pass
+if not args:
+    args = ["--window-size=1280,800"]
+for a in args:
+    print(a)
+PY
+)
+fi
+if [[ ${#size_args[@]} -eq 0 ]]; then
   size_args=(--window-size=1280,800)
 fi
-if ! open -na "$browser" --args --app="$url" --user-data-dir="$profile" --disable-extensions "${size_args[@]}"; then
-  say "The Hoarder window could not open."
+
+if ! open -na "$browser" --args --app="$target_url" --user-data-dir="$profile" --disable-extensions --no-first-run --no-default-browser-check "${size_args[@]}"; then
+  say "The Hoardr window could not open."
   exit 1
 fi

@@ -2645,7 +2645,7 @@ async function loadCatalogTree() {
   if (token !== catalogTreeToken) return;
   if (!response.ok) {
     $("catalog-summary").textContent = response.status === 404
-      ? "Couldn't load hoard — restart Hoarder server"
+      ? "Couldn't load hoard — restart Hoardr server"
       : "Couldn't load hoard";
     return;
   }
@@ -3147,7 +3147,7 @@ async function confirmDeleteActiveCrate() {
   const itemText = count === 1 ? "1 item" : `${count} items`;
   const ok = await askConfirm(
     `Delete bundle "${active.name}"?`,
-    `This removes the bundle (${itemText}) from Hoarder. Audio files on disk are never deleted, and you can press ${isMac ? "⌘Z" : "Ctrl+Z"} to undo.`,
+    `This removes the bundle (${itemText}) from Hoardr. Audio files on disk are never deleted, and you can press ${isMac ? "⌘Z" : "Ctrl+Z"} to undo.`,
   );
   if (ok) await deleteActiveCrate();
 }

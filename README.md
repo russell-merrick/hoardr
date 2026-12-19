@@ -36,11 +36,24 @@ A groove sketchpad and crate variation generator fed directly by your Hoardr lib
 - **Consistent themes:** Dark Deep House, Red Techno, Lo-Fi Sunset, Amber Jungle, Light House, Neon Trance, and Rainbow Hyperpop — plus font scaling (80% to 160%) — all share a single stylesheet (`themes.css`) and stay in sync across Browse, Resample, and Reroll.
 - **Non-destructive catalog:** Everything lives in a local SQLite database (`library.db`) and `roots.json` (neither is tracked in git). Offline drives are skipped cleanly without wiping their catalog entries.
 
+## Install
+
+Download the latest release from [GitHub Releases](https://github.com/russell-merrick/hoardr/releases). Packaged builds bundle `ffmpeg` (with `librubberband`) and require no Python install.
+
+- **Windows:** Run `Hoardr-Setup.exe` (per-user install, no admin/UAC prompt). The installer can also place `Hoarder Link.vst3` into `%LOCALAPPDATA%\Programs\Common\VST3` for DAW tempo/playhead sync. A portable `Hoardr-Windows-x64.zip` is also published.
+- **macOS (Apple Silicon):** Open `Hoardr-macOS-arm64.dmg` and drag `Hoardr.app` into Applications. On launch, Hoardr syncs any bundled `Hoarder Link` VST3/AU plugins into `~/Library/Audio/Plug-Ins/`.
+
+Packaged builds store your catalog (`library.db`), folder list (`roots.json`), bounces, and caches outside the app folder—`%LOCALAPPDATA%\Hoardr` on Windows and `~/Library/Application Support/Hoardr` on macOS—so app upgrades keep your Bundles and tags intact.
+
+### Auto-updates
+
+Packaged builds check GitHub Releases for newer versions and show an **Update** button in the top bar (or open **Settings → Check updates**). Clicking it downloads the signed Windows installer or macOS `.dmg` and applies the update in place.
+
 ## Run from source
 
 Needs Python 3.12 and [ffmpeg](https://ffmpeg.org/) on `PATH` (used for pitch shifting, time stretching, and format transcoding). Serum preset rendering uses `dawdreamer` and an installed Serum / Serum 2 VST3 if present.
 
-1. Copy `roots.example.json` to `roots.json` and list your sample and preset folders (`~` expands to your home directory). Keep the `downloads`, `curated`, and `user_library` IDs if you want duplicate priority (`downloads` beats `curated`, and both beat other folders). Leave DAW project folders out.
+1. Copy `roots.example.json` to `roots.json` and list your sample and preset folders (`~` expands to your home directory), or add folders directly from the Hoard folder dialog in the UI. Keep the `downloads`, `curated`, and `user_library` IDs if you want duplicate priority (`downloads` beats `curated`, and both beat other folders). Leave DAW project folders out.
 2. Install dependencies and start the server:
 
 ```powershell
@@ -51,12 +64,20 @@ python -m hoarder
 Or run `run.bat`, then open http://127.0.0.1:8770.
 
 ### App window launchers
-- **Windows:** Run `launch.vbs` (or point a desktop shortcut at it). It starts the server if http://127.0.0.1:8770/api/status is down and opens a standalone Edge app window with no tabs or address bar, remembering window size and position. Closing the window leaves the server running.
-- **macOS:** Double-click `Hoarder.app`. It starts the server the same way and opens an Edge or Chrome app window (falling back to your default browser). On first run you may need Right-click -> Open, or `chmod +x Hoarder.app/Contents/MacOS/launcher`.
+- **Windows:** Run `launch.vbs` (or point a desktop shortcut at it). It starts the server if http://127.0.0.1:8770/api/status is down (restarting automatically if Python files changed) and opens a standalone Edge app window with no tabs or address bar, remembering window size and position. Closing the window leaves the server running.
+- **macOS:** Double-click `Hoarder.app`. It starts the server the same way (using the local splash screen and restarting stale source servers) and opens an Edge or Chrome app window, falling back to your default browser. On first run you may need Right-click → Open, or `chmod +x Hoarder.app/Contents/MacOS/launcher`.
 
 ## How BPM and key parsing work
 
 Tempo is read from the filename (`125bpm`, `125 BPM`, or a bare `125` on a loop). Key is read from the filename or folder (`Am`, `Amin`, `A minor`). A lone capital letter on a drum hit is treated as a take letter rather than a musical key.
+
+## Privacy & telemetry
+
+Hoardr sends lightweight, anonymous usage counts (app version, OS, CPU architecture, and feature totals such as launches, scans, rerolls, bounces, and exports) tied to a random local install UUID. It never sends sample names, filenames, folder paths, or personal data.
+
+To opt out at any time:
+- Uncheck **Anonymous usage stats** in **Settings**, or
+- Set `HOARDR_NO_TELEMETRY=1` or `DO_NOT_TRACK=1` in your environment.
 
 ## License
 

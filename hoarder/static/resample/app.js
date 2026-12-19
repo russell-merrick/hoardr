@@ -606,10 +606,10 @@ async function loadLibraryInfo() {
       }
       populateLibSourceOptions();
     }
-    $("lib-status").textContent = `Hoarder catalog · ${health.analyzer || "ready"}`;
+    $("lib-status").textContent = `Hoardr catalog · ${health.analyzer || "ready"}`;
     return health;
   } catch {
-    $("lib-status").textContent = "Hoarder catalog";
+    $("lib-status").textContent = "Hoardr catalog";
     return {};
   }
 }
