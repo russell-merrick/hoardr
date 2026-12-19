@@ -102,6 +102,36 @@ CREATE INDEX IF NOT EXISTS idx_samples_key ON samples(musical_key);
 CREATE INDEX IF NOT EXISTS idx_samples_favorite ON samples(favorite);
 """
 
+FTS5_VERSION = "trigram-v1"
+
+FTS5_SCHEMA = """
+CREATE VIRTUAL TABLE IF NOT EXISTS samples_fts USING fts5(
+  name,
+  folder,
+  pack,
+  content='samples',
+  content_rowid='id',
+  tokenize='trigram'
+);
+CREATE TRIGGER IF NOT EXISTS samples_fts_ai AFTER INSERT ON samples BEGIN
+  INSERT INTO samples_fts(rowid, name, folder, pack)
+  VALUES (new.id, new.name, new.folder, new.pack);
+END;
+CREATE TRIGGER IF NOT EXISTS samples_fts_ad AFTER DELETE ON samples BEGIN
+  INSERT INTO samples_fts(samples_fts, rowid, name, folder, pack)
+  VALUES ('delete', old.id, old.name, old.folder, old.pack);
+END;
+CREATE TRIGGER IF NOT EXISTS samples_fts_au
+AFTER UPDATE OF name, folder, pack ON samples
+WHEN old.name IS NOT new.name OR old.folder IS NOT new.folder OR old.pack IS NOT new.pack
+BEGIN
+  INSERT INTO samples_fts(samples_fts, rowid, name, folder, pack)
+  VALUES ('delete', old.id, old.name, old.folder, old.pack);
+  INSERT INTO samples_fts(rowid, name, folder, pack)
+  VALUES (new.id, new.name, new.folder, new.pack);
+END;
+"""
+
 # Pitch, then major before minor. The leading musical_key = '' keeps blanks last.
 _KEY_PITCH = """(
   CASE substr(musical_key, 1, 1)
@@ -187,9 +217,81 @@ def init_db(db_path: Path) -> None:
         if "updated_at" not in crate_cols:
             conn.execute("ALTER TABLE crates ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''")
         conn.executescript(LATE_INDEXES)
+        ensure_fts5(conn)
         conn.commit()
     finally:
         conn.close()
+
+
+def fts5_available(conn: sqlite3.Connection) -> bool:
+    """True when the samples_fts virtual table exists in this database."""
+    row = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'samples_fts'"
+    ).fetchone()
+    return row is not None
+
+
+def ensure_fts5(conn: sqlite3.Connection, *, force_rebuild: bool = False) -> bool:
+    """Create and migrate the FTS5 trigram index + triggers for existing or new DBs."""
+    try:
+        has_table = fts5_available(conn)
+        meta_row = conn.execute(
+            "SELECT value FROM meta WHERE key = 'fts5_version'"
+        ).fetchone()
+        current_ver = meta_row["value"] if meta_row is not None else ""
+        if has_table and current_ver == FTS5_VERSION and not force_rebuild:
+            # Ensure triggers exist even if an external tool recreated the DB partially.
+            conn.executescript(FTS5_SCHEMA)
+            return True
+        if has_table and current_ver != FTS5_VERSION:
+            conn.execute("DROP TRIGGER IF EXISTS samples_fts_ai")
+            conn.execute("DROP TRIGGER IF EXISTS samples_fts_ad")
+            conn.execute("DROP TRIGGER IF EXISTS samples_fts_au")
+            conn.execute("DROP TABLE IF EXISTS samples_fts")
+        conn.executescript(FTS5_SCHEMA)
+        conn.execute("INSERT INTO samples_fts(samples_fts) VALUES('rebuild')")
+        conn.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES ('fts5_version', ?)",
+            (FTS5_VERSION,),
+        )
+        return True
+    except sqlite3.OperationalError:
+        return False
+
+
+def _fts5_match_expr(words: list[str]) -> str:
+    """Build an FTS5 trigram AND query of quoted literal substrings."""
+    return " ".join('"' + w.replace('"', '""') + '"' for w in words)
+
+
+def text_search_clause(
+    conn: sqlite3.Connection | None,
+    q: str,
+    *,
+    use_fts: bool = True,
+) -> tuple[list[str], list[Any]]:
+    """Build SQL WHERE clauses for multi-word search across name, folder, and pack.
+
+    Words of length >= 3 use the FTS5 trigram index (exact substring parity with
+    LIKE '%word%' at O(log N) speed). Shorter 1-2 character tokens fall back to
+    LIKE and compose cleanly alongside any FTS5 predicate.
+    """
+    words = (q or "").split()
+    if not words:
+        return [], []
+    clauses: list[str] = []
+    params: list[Any] = []
+    fts_ok = bool(use_fts and conn is not None and fts5_available(conn))
+    fts_words = [w for w in words if fts_ok and len(w) >= 3]
+    like_words = [w for w in words if not (fts_ok and len(w) >= 3)]
+    if fts_words:
+        clauses.append("id IN (SELECT rowid FROM samples_fts WHERE samples_fts MATCH ?)")
+        params.append(_fts5_match_expr(fts_words))
+    for word in like_words:
+        like = _like(word)
+        clauses.append("(name LIKE ? ESCAPE '\\' OR folder LIKE ? ESCAPE '\\' OR pack LIKE ? ESCAPE '\\')")
+        params.extend([like, like, like])
+    return clauses, params
 
 
 def backfill_roles(db_path: Path) -> None:
@@ -680,13 +782,9 @@ def set_folder_excluded(
     return list_excluded_folders(conn)
 
 
-def _catalog_query_clause(q: str) -> tuple[str, list[Any]]:
-    clauses = ["1=1"]
-    params: list[Any] = []
-    for word in (q or "").split():
-        like = _like(word)
-        clauses.append("(name LIKE ? ESCAPE '\\' OR folder LIKE ? ESCAPE '\\' OR pack LIKE ? ESCAPE '\\')")
-        params.extend([like, like, like])
+def _catalog_query_clause(q: str, conn: sqlite3.Connection | None = None) -> tuple[str, list[Any]]:
+    text_clauses, params = text_search_clause(conn, q)
+    clauses = ["1=1", *text_clauses]
     return " AND ".join(clauses), params
 
 
@@ -711,7 +809,7 @@ def catalog_tree(
                 return True
         return False
 
-    where, params = _catalog_query_clause(q)
+    where, params = _catalog_query_clause(q, conn)
     rows = conn.execute(
         f"SELECT root, folder, COUNT(*) AS n FROM samples WHERE {where} GROUP BY root, folder",
         params,
@@ -827,7 +925,7 @@ def catalog_folder_samples(
 ) -> tuple[int, list[sqlite3.Row]]:
     """Direct samples in one directory (including excluded directories, for the viewer)."""
     norm = normalize_folder(folder)
-    q_where, q_params = _catalog_query_clause(q)
+    q_where, q_params = _catalog_query_clause(q, conn)
     total = conn.execute(
         f"SELECT COUNT(*) AS n FROM samples WHERE root = ? AND replace(folder, '\\', '/') = ? AND {q_where}",
         [root_id, norm, *q_params],
@@ -893,6 +991,7 @@ def query_samples(
         key,
         favorites_only,
         exclude_roles,
+        conn=conn,
     )
     if unique_names:
         where += " AND dupe = 0"
@@ -958,6 +1057,7 @@ def random_sample(
         key,
         favorites_only,
         exclude_roles,
+        conn=conn,
     )
     if unique_names:
         where += " AND dupe = 0"
@@ -995,15 +1095,16 @@ def _where(
     key: str = "",
     favorites_only: bool = False,
     exclude_roles: str = "",
+    *,
+    conn: sqlite3.Connection | None = None,
 ) -> tuple[str, list[Any]]:
     clauses = ["1=1", EXCLUDED_CLAUSE]
     params: list[Any] = []
     # Every word must appear somewhere in the name, folder or pack, in any order.
     # The full path is left out: its drive and root folders match every file.
-    for word in q.split():
-        like = _like(word)
-        clauses.append("(name LIKE ? ESCAPE '\\' OR folder LIKE ? ESCAPE '\\' OR pack LIKE ? ESCAPE '\\')")
-        params.extend([like, like, like])
+    text_clauses, text_params = text_search_clause(conn, q)
+    clauses.extend(text_clauses)
+    params.extend(text_params)
     if root:
         clauses.append("root = ?")
         params.append(root)

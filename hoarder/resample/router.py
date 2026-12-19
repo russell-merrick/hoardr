@@ -31,6 +31,7 @@ from hoarder.db import (
     list_kits,
     row_dict,
     save_kit,
+    text_search_clause,
 )
 from hoarder.dragdrop import drag_file
 from hoarder.genres import GENRE_ORDER
@@ -192,10 +193,9 @@ def create_resample_router() -> APIRouter:
                 audio_marks = ",".join("?" for _ in AUDIO_EXT)
                 clauses = [f"ext IN ({audio_marks})", "dupe = 0", EXCLUDED_CLAUSE]
                 params: list[Any] = list(AUDIO_EXT)
-                for word in q.split():
-                    like = f"%{word}%"
-                    clauses.append("(name LIKE ? OR folder LIKE ? OR pack LIKE ?)")
-                    params.extend([like, like, like])
+                text_clauses, text_params = text_search_clause(conn, q)
+                clauses.extend(text_clauses)
+                params.extend(text_params)
                 if favorite:
                     clauses.append("favorite = 1")
                 sql = (
