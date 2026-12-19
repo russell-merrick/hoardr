@@ -1,141 +1,4 @@
-/* Hoarder — same studio chrome as reroll, library rows like resampler. */
-
-:root,
-html[data-theme="dark"] {
-  --bg: #0c0d10;
-  --bg-elev: #14161c;
-  --bg-slot: #1a1d26;
-  --bg-slot-hover: #222632;
-  --bg-muted: #12141a;
-  --border: #2a2f3a;
-  --border-strong: #3d4555;
-  --text: #e8eaef;
-  --text-dim: #8b93a7;
-  --text-faint: #5c6578;
-  --accent: #6ee7b7;
-  --accent-dim: #34d399;
-  --accent-glow: rgba(110, 231, 183, 0.15);
-  --on-accent: #062016;
-  --warn: #fbbf24;
-  --danger: #f87171;
-  --glow-a: rgba(110, 231, 183, 0.06);
-  --glow-b: rgba(125, 211, 252, 0.04);
-  --radius: 10px;
-  --font: "Segoe UI", system-ui, sans-serif;
-  --font-scale: 1;
-  --mono: "Cascadia Code", Consolas, ui-monospace, monospace;
-  color-scheme: dark;
-}
-
-html[data-theme="lofi"] {
-  --bg: #140f1c;
-  --bg-elev: #1d1629;
-  --bg-slot: #261d36;
-  --bg-slot-hover: #312545;
-  --bg-muted: #181222;
-  --border: #382b4d;
-  --border-strong: #5c467d;
-  --text: #f5ecff;
-  --text-dim: #b4a4cc;
-  --text-faint: #7d6d96;
-  --accent: #f59e42;
-  --accent-dim: #5eead4;
-  --accent-glow: rgba(245, 158, 66, 0.2);
-  --on-accent: #1a1008;
-  --warn: #fbbf24;
-  --danger: #fb7185;
-  --glow-a: rgba(245, 158, 66, 0.1);
-  --glow-b: rgba(94, 234, 212, 0.08);
-  color-scheme: dark;
-}
-
-html[data-theme="amber"] {
-  --bg: #12110f;
-  --bg-elev: #1b1a17;
-  --bg-slot: #23211d;
-  --bg-slot-hover: #2c2924;
-  --bg-muted: #171613;
-  --border: #2c2a25;
-  --border-strong: #433f37;
-  --text: #e8e2d6;
-  --text-dim: #8a8478;
-  --text-faint: #635e54;
-  --accent: #e8a23a;
-  --accent-dim: #c98520;
-  --accent-glow: rgba(232, 162, 58, 0.16);
-  --on-accent: #1a1308;
-  --warn: #f5b951;
-  --danger: #d95a4a;
-  --glow-a: rgba(232, 162, 58, 0.08);
-  --glow-b: rgba(196, 114, 42, 0.05);
-  color-scheme: dark;
-}
-
-html[data-theme="light"] {
-  --bg: #f4f5f8;
-  --bg-elev: #ffffff;
-  --bg-slot: #eef0f5;
-  --bg-slot-hover: #e4e7ef;
-  --bg-muted: #e8eaef;
-  --border: #d0d5e0;
-  --border-strong: #a8b0c0;
-  --text: #1a1d26;
-  --text-dim: #5c6578;
-  --text-faint: #8b93a7;
-  --accent: #0d9488;
-  --accent-dim: #0f766e;
-  --accent-glow: rgba(13, 148, 136, 0.12);
-  --on-accent: #ffffff;
-  --warn: #d97706;
-  --danger: #dc2626;
-  --glow-a: rgba(13, 148, 136, 0.08);
-  --glow-b: rgba(2, 132, 199, 0.06);
-  color-scheme: light;
-}
-
-html[data-theme="neon"] {
-  --bg: #05060c;
-  --bg-elev: #0c0e1a;
-  --bg-slot: #101328;
-  --bg-slot-hover: #161a36;
-  --bg-muted: #080a14;
-  --border: #1e2748;
-  --border-strong: #3d4d8a;
-  --text: #e8f0ff;
-  --text-dim: #8b9bcf;
-  --text-faint: #5a6a9a;
-  --accent: #22d3ee;
-  --accent-dim: #a855f7;
-  --accent-glow: rgba(34, 211, 238, 0.18);
-  --on-accent: #041016;
-  --warn: #f0abfc;
-  --danger: #fb7185;
-  --glow-a: rgba(34, 211, 238, 0.12);
-  --glow-b: rgba(168, 85, 247, 0.14);
-  color-scheme: dark;
-}
-
-html[data-theme="rainbow"] {
-  --bg: #14081f;
-  --bg-elev: #1f0f33;
-  --bg-slot: #2a1445;
-  --bg-slot-hover: #3a1a5c;
-  --bg-muted: #1a0a2e;
-  --border: #6b2d9b;
-  --border-strong: #ff6bcb;
-  --text: #fff8ff;
-  --text-dim: #ffc6ef;
-  --text-faint: #c4a0ff;
-  --accent: #39ff14;
-  --accent-dim: #00f0ff;
-  --accent-glow: rgba(255, 107, 203, 0.28);
-  --on-accent: #14081f;
-  --warn: #ffe600;
-  --danger: #ff3366;
-  --glow-a: rgba(255, 0, 128, 0.2);
-  --glow-b: rgba(0, 255, 200, 0.18);
-  color-scheme: dark;
-}
+/* Hoarder — theme variables live in /static/themes.css */
 
 *,
 *::before,
@@ -157,6 +20,13 @@ body {
   background-image:
     radial-gradient(ellipse 80% 50% at 50% -20%, var(--glow-a), transparent),
     radial-gradient(ellipse 40% 30% at 100% 0%, var(--glow-b), transparent);
+}
+
+html[data-theme="techno"] body {
+  background-image:
+    radial-gradient(ellipse 75% 45% at 50% -15%, rgba(255, 36, 66, 0.18), transparent 58%),
+    radial-gradient(ellipse 45% 35% at 95% 5%, rgba(185, 28, 28, 0.14), transparent 50%),
+    linear-gradient(180deg, #0a0708 0%, #110a0c 100%);
 }
 
 html[data-theme="neon"] body {
@@ -2212,7 +2082,6 @@ html[data-theme="rainbow"] body {
   width: 24px;
   height: 24px;
   border-radius: 6px;
-  image-rendering: pixelated;
   box-shadow: 0 0 0 1px var(--border-strong), 0 2px 8px rgba(0, 0, 0, 0.35);
   flex: 0 0 auto;
 }

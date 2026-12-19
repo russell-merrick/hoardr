@@ -181,9 +181,11 @@ function bindPicker() {
 }
 
 function bindOptions() {
+  const prefs = loadPrefs();
+  applyTripletsPref(Boolean(prefs.triplets));
+  applyFontScale(currentFontScale());
   const modal = $("options");
   if (!modal) return;
-  const prefs = loadPrefs();
   $("opt-theme").value = prefs.theme;
   $("opt-bpm").value = String(prefs.bpm);
   $("opt-loop").value = String(prefs.loopBars);
@@ -660,19 +662,23 @@ function scheduleLibrarySearch() {
   state.libTimer = setTimeout(runLibrarySearch, 240);
 }
 
-$("lib-search").addEventListener("click", (e) => {
-  e.preventDefault();
-  runLibrarySearch();
-});
-if ($("lib-source")) $("lib-source").addEventListener("change", runLibrarySearch);
-$("lib-q").addEventListener("input", scheduleLibrarySearch);
-$("lib-kind").addEventListener("change", runLibrarySearch);
-$("lib-q").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") {
+if ($("lib-search")) {
+  $("lib-search").addEventListener("click", (e) => {
     e.preventDefault();
     runLibrarySearch();
-  }
-});
+  });
+}
+if ($("lib-source")) $("lib-source").addEventListener("change", runLibrarySearch);
+if ($("lib-q")) {
+  $("lib-q").addEventListener("input", scheduleLibrarySearch);
+  $("lib-q").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      runLibrarySearch();
+    }
+  });
+}
+if ($("lib-kind")) $("lib-kind").addEventListener("change", runLibrarySearch);
 
 function fmtTime(sec) {
   if (!Number.isFinite(sec)) return "0:00";
@@ -699,26 +705,31 @@ function markLibPlaying(path) {
 
 function stopLibPreview() {
   const player = $("lib-player");
+  if (!player) return;
   player.pause();
   player.removeAttribute("src");
   player.load();
   resetLibButtons();
-  $("lib-fill").style.width = "0";
-  $("lib-now").textContent = "0:00";
+  if ($("lib-fill")) $("lib-fill").style.width = "0";
+  if ($("lib-now")) $("lib-now").textContent = "0:00";
 }
 
 const libPlayer = $("lib-player");
-libPlayer.addEventListener("timeupdate", () => {
-  const dur = libPlayer.duration || 0;
-  $("lib-fill").style.width = dur ? `${(libPlayer.currentTime / dur) * 100}%` : "0";
-  $("lib-now").textContent = `${fmtTime(libPlayer.currentTime)} / ${fmtTime(dur)}`;
-});
-libPlayer.addEventListener("ended", () => resetLibButtons());
-$("lib-scrub").addEventListener("click", (e) => {
-  const rect = $("lib-scrub").getBoundingClientRect();
-  const t = (e.clientX - rect.left) / rect.width;
-  if (Number.isFinite(libPlayer.duration)) libPlayer.currentTime = t * libPlayer.duration;
-});
+if (libPlayer) {
+  libPlayer.addEventListener("timeupdate", () => {
+    const dur = libPlayer.duration || 0;
+    if ($("lib-fill")) $("lib-fill").style.width = dur ? `${(libPlayer.currentTime / dur) * 100}%` : "0";
+    if ($("lib-now")) $("lib-now").textContent = `${fmtTime(libPlayer.currentTime)} / ${fmtTime(dur)}`;
+  });
+  libPlayer.addEventListener("ended", () => resetLibButtons());
+}
+if ($("lib-scrub") && libPlayer) {
+  $("lib-scrub").addEventListener("click", (e) => {
+    const rect = $("lib-scrub").getBoundingClientRect();
+    const t = (e.clientX - rect.left) / rect.width;
+    if (Number.isFinite(libPlayer.duration)) libPlayer.currentTime = t * libPlayer.duration;
+  });
+}
 
 async function openSampleById(sampleId, opts = {}) {
   stopLibPreview();
@@ -766,32 +777,36 @@ function updateReturnRerollLabel() {
   btn.textContent = studioCtx.returnTrackId ? `🎲 send back to ${studioCtx.returnTrackId}` : "🎲 to reroll";
 }
 
-$("lib-hits").addEventListener("click", async (e) => {
-  const btn = e.target.closest("button");
-  const row = e.target.closest(".lib-hit");
-  if (!btn || !row) return;
-  const id = row.dataset.id;
-  const path = row.dataset.path;
-  if (btn.classList.contains("preview")) {
-    if (btn.classList.contains("on")) {
-      stopLibPreview();
+if ($("lib-hits")) {
+  $("lib-hits").addEventListener("click", async (e) => {
+    const btn = e.target.closest("button");
+    const row = e.target.closest(".lib-hit");
+    if (!btn || !row) return;
+    const id = row.dataset.id;
+    const path = row.dataset.path;
+    if (btn.classList.contains("preview") && libPlayer) {
+      if (btn.classList.contains("on")) {
+        stopLibPreview();
+        return;
+      }
+      libPlayer.src = `/api/samples/${encodeURIComponent(id)}/preview`;
+      await libPlayer.play();
+      markLibPlaying(path);
       return;
     }
-    libPlayer.src = `/api/samples/${encodeURIComponent(id)}/preview`;
-    await libPlayer.play();
-    markLibPlaying(path);
-    return;
-  }
-  if (btn.classList.contains("use")) {
-    await openSampleById(id);
-  }
-});
+    if (btn.classList.contains("use")) {
+      await openSampleById(id);
+    }
+  });
+}
 
 const fileInput = $("file");
-$("browse").addEventListener("click", () => fileInput.click());
-fileInput.addEventListener("change", () => {
-  if (fileInput.files[0]) ingest(fileInput.files[0]);
-});
+if ($("browse") && fileInput) $("browse").addEventListener("click", () => fileInput.click());
+if (fileInput) {
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files[0]) ingest(fileInput.files[0]);
+  });
+}
 
 async function ingest(file) {
   studioCtx.returnTrackId = null;
@@ -1702,6 +1717,14 @@ function bindDeck() {
     });
   }
 }
+
+document.addEventListener("contextmenu", (event) => {
+  const editable = event.target?.closest?.(
+    'input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]'
+  );
+  if (editable) return;
+  event.preventDefault();
+});
 
 boot().catch((err) => {
   const el = $("lib-status") || $("status");

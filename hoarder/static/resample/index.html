@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Resampler</title>
-  <link rel="icon" href="/static/favicon.ico?v=1" sizes="any" />
-  <link rel="icon" type="image/png" href="/static/favicon.png?v=1" />
+  <link rel="icon" href="/static/favicon.ico?v=3" sizes="any" />
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=3" />
   <script>
     try {
       if (new URLSearchParams(location.search).get("embed") === "1") {
@@ -22,67 +22,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/resample/app.css?v=68" />
+  <link rel="stylesheet" href="/static/themes.css?v=1" />
+  <link rel="stylesheet" href="/static/resample/app.css?v=71" />
 </head>
 <body>
-  <header class="top">
-    <div class="brand">
-      <span class="led"></span>
-      <h1>RESAMPLER</h1>
-      <span class="dim">by Russell Merrick</span>
-    </div>
-    <div class="top-right">
-      <button type="button" id="options-open" class="ghost">⚙️ options</button>
-    </div>
-  </header>
-
   <main>
-    <section class="panel library" id="library">
-      <div class="panel-h">
-        <span>Sample selection</span>
-        <div class="panel-h-right">
-          <span class="dim" id="lib-status">detecting…</span>
-          <button type="button" class="ghost hidden" id="lib-toggle">change sample</button>
-        </div>
-      </div>
-      <div id="lib-body">
-      <div class="lib-row">
-        <label>source
-          <select id="lib-source">
-            <option value="all">Full library</option>
-            <option value="favorites">★ Favorites</option>
-          </select>
-        </label>
-        <label class="grow">search
-          <input id="lib-q" placeholder="ooh, aah, choir, chop, pack name" />
-        </label>
-        <label>kind
-          <select id="lib-kind">
-            <option value="all">all pitched</option>
-            <option value="vocals">vocals</option>
-            <option value="pad">pads / ooh aah / choir</option>
-            <option value="lead">leads / chops / adlibs</option>
-            <option value="bass">bass loops</option>
-            <option value="synth">synth loops</option>
-            <option value="any">any sample</option>
-          </select>
-        </label>
-        <button type="button" id="lib-search">🔍 search</button>
-        <input type="file" id="file" accept="audio/*,.wav,.aiff,.aif,.mp3,.flac" hidden />
-        <button type="button" class="ghost" id="browse">browse</button>
-      </div>
-      <div class="lib-deck">
-        <audio id="lib-player"></audio>
-        <div class="lib-scrub" id="lib-scrub" title="seek">
-          <div class="lib-fill" id="lib-fill"></div>
-        </div>
-        <span class="dim" id="lib-now">0:00</span>
-      </div>
-      <ul id="lib-hits"></ul>
-      </div>
-    </section>
+    <input type="file" id="file" accept="audio/*,.wav,.aiff,.aif,.mp3,.flac" hidden />
 
-    <section class="panel embed-empty embed-only" id="embed-empty">
+    <section class="panel embed-empty" id="embed-empty">
       <div class="embed-empty-inner">
         <h2>Pick a sample to resample</h2>
         <p class="dim">Choose any audio sample in Browse and click <strong>✂️ Resample</strong> (or right-click → Open in Resampler), or grab a random pitched sample from your library.</p>
@@ -100,10 +47,9 @@
         <div class="panel-h">
           <span class="dim" id="status">load a sample</span>
           <div class="panel-h-right">
-            <button type="button" id="embed-browse" class="ghost embed-only" title="Pick another sample in Browse">Browse</button>
-            <button type="button" id="embed-random" class="ghost embed-only" title="Load a random pitched sample from Hoarder">🎲 random</button>
-            <button type="button" id="embed-file" class="ghost embed-only" title="Open a local audio file">📂 file</button>
-            <button type="button" id="embed-options-open" class="ghost embed-only">⚙️ options</button>
+            <button type="button" id="embed-browse" class="ghost" title="Pick another sample in Browse">Browse</button>
+            <button type="button" id="embed-random" class="ghost" title="Load a random pitched sample from Hoarder">🎲 random</button>
+            <button type="button" id="embed-file" class="ghost" title="Open a local audio file">📂 file</button>
           </div>
         </div>
         <div class="transport">
@@ -250,56 +196,6 @@
     </section>
   </main>
 
-  <div id="options" class="modal hidden" aria-hidden="true">
-    <div class="modal-card">
-      <div class="panel-h">
-        <span>⚙️ options</span>
-        <button type="button" class="ghost" id="options-close">✕ close</button>
-      </div>
-      <label>theme
-        <select id="opt-theme">
-          <option value="dark">🌙 dark</option>
-          <option value="amber">🟠 amber</option>
-          <option value="light">☀️ light</option>
-          <option value="neon">⚡ neon</option>
-          <option value="rainbow">🌈 rainbow</option>
-          <option value="pink">💗 pink</option>
-          <option value="pink2">💗 neon pink</option>
-        </select>
-      </label>
-      <label>font size
-        <span class="font-size-ctrl">
-          <button type="button" id="font-down" aria-label="Smaller font">−</button>
-          <output id="font-size-label">100%</output>
-          <button type="button" id="font-up" aria-label="Larger font">+</button>
-        </span>
-      </label>
-      <label>default bpm
-        <input id="opt-bpm" type="number" min="60" max="220" step="1" value="128" />
-      </label>
-      <label>default loop length
-        <select id="opt-loop">
-          <option value="1">1 bar</option>
-          <option value="2">2 bars</option>
-          <option value="4">4 bars</option>
-        </select>
-      </label>
-      <label class="check">auto-resample on load
-        <input type="checkbox" id="opt-auto-resample" />
-      </label>
-      <label class="check" title="Allow 8th- and 16th-triplet speeds. Off keeps Resample and the speed control in 4/4.">
-        triplets
-        <input type="checkbox" id="opt-triplets" />
-      </label>
-      <button type="button" id="fun-mode" class="fun-mode">FUN MODE!!!</button>
-      <div id="fun-toys" class="fun-toys hidden">
-        <button type="button" id="creeper-hiss" class="creeper-btn">creeper hiss</button>
-        <button type="button" id="cats-best" class="cats-btn">CATS ARE THE BEST!!!!</button>
-      </div>
-      <p class="hint-line">Saved in this browser. Theme applies immediately.</p>
-    </div>
-  </div>
-
   <footer>
     <p>Space play/stop · Ctrl+R resample · Ctrl+Z undo</p>
   </footer>
@@ -367,6 +263,6 @@
   </div>
   <script src="/static/resample/live.js?v=58"></script>
   <script src="/static/resample/viz.js?v=57"></script>
-  <script src="/static/resample/app.js?v=68"></script>
+  <script src="/static/resample/app.js?v=70"></script>
 </body>
 </html>

@@ -1,0 +1,211 @@
+/* Shared Hoardr studio theme palette — single source of truth across Browse, Resample, and Reroll. */
+
+/* Dark Deep House (default) */
+:root,
+html[data-theme="dark"] {
+  --bg: #0c0d10;
+  --bg-elev: #14161c;
+  --bg-slot: #1a1d26;
+  --bg-slot-hover: #222632;
+  --bg-muted: #12141a;
+  --bg-muted-hover: #161920;
+  --border: #2a2f3a;
+  --border-strong: #3d4555;
+  --text: #e8eaef;
+  --text-dim: #8b93a7;
+  --text-faint: #5c6578;
+  --accent: #6ee7b7;
+  --accent-dim: #34d399;
+  --accent-glow: rgba(110, 231, 183, 0.15);
+  --on-accent: #062016;
+  --warn: #fbbf24;
+  --serum: #7dd3fc;
+  --danger: #f87171;
+  --footer-bg: rgba(12, 13, 16, 0.94);
+  --overlay: rgba(0, 0, 0, 0.65);
+  --glow-a: rgba(110, 231, 183, 0.06);
+  --glow-b: rgba(125, 211, 252, 0.04);
+  --radius: 10px;
+  --font: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-scale: 1;
+  --mono: "Cascadia Code", "Consolas", ui-monospace, monospace;
+  /* Resampler token aliases */
+  --panel: var(--bg-elev);
+  --line: var(--border);
+  --ink: var(--text);
+  --dim: var(--text-dim);
+  --amber: var(--accent);
+  --amber-dim: var(--accent-dim);
+  --ok: var(--accent);
+  color-scheme: dark;
+}
+
+/* Red Techno — obsidian dark + crimson laser red */
+html[data-theme="techno"] {
+  --bg: #0a0708;
+  --bg-elev: #140e10;
+  --bg-slot: #1d1417;
+  --bg-slot-hover: #271a1e;
+  --bg-muted: #100b0d;
+  --bg-muted-hover: #181013;
+  --border: #361e24;
+  --border-strong: #5c2a36;
+  --text: #f3e8ea;
+  --text-dim: #a88a90;
+  --text-faint: #755960;
+  --accent: #ff334b;
+  --accent-dim: #dc2626;
+  --accent-glow: rgba(255, 51, 75, 0.2);
+  --on-accent: #ffffff;
+  --warn: #fb923c;
+  --serum: #ff6b81;
+  --danger: #ff4d6d;
+  --footer-bg: rgba(10, 7, 8, 0.94);
+  --overlay: rgba(8, 2, 4, 0.72);
+  --glow-a: rgba(255, 36, 66, 0.14);
+  --glow-b: rgba(185, 28, 28, 0.09);
+  --ok: #ff6b81;
+  color-scheme: dark;
+}
+
+/* Lo-Fi Sunset — warm twilight plum + sunset amber + CRT cyan */
+html[data-theme="lofi"] {
+  --bg: #140f1c;
+  --bg-elev: #1d1629;
+  --bg-slot: #261d36;
+  --bg-slot-hover: #312545;
+  --bg-muted: #181222;
+  --bg-muted-hover: #21192f;
+  --border: #382b4d;
+  --border-strong: #5c467d;
+  --text: #f5ecff;
+  --text-dim: #b4a4cc;
+  --text-faint: #7d6d96;
+  --accent: #f59e42;
+  --accent-dim: #5eead4;
+  --accent-glow: rgba(245, 158, 66, 0.2);
+  --on-accent: #1a1008;
+  --warn: #fbbf24;
+  --serum: #5eead4;
+  --danger: #fb7185;
+  --footer-bg: rgba(20, 15, 28, 0.94);
+  --overlay: rgba(10, 6, 16, 0.72);
+  --glow-a: rgba(245, 158, 66, 0.1);
+  --glow-b: rgba(94, 234, 212, 0.08);
+  --ok: #5eead4;
+  color-scheme: dark;
+}
+
+/* Amber Jungle — warm dark charcoal + amber */
+html[data-theme="amber"] {
+  --bg: #12110f;
+  --bg-elev: #1b1a17;
+  --bg-slot: #23211d;
+  --bg-slot-hover: #2c2924;
+  --bg-muted: #171613;
+  --bg-muted-hover: #1e1c18;
+  --border: #2c2a25;
+  --border-strong: #433f37;
+  --text: #e8e2d6;
+  --text-dim: #8a8478;
+  --text-faint: #635e54;
+  --accent: #e8a23a;
+  --accent-dim: #c98520;
+  --accent-glow: rgba(232, 162, 58, 0.16);
+  --on-accent: #1a1308;
+  --warn: #f5b951;
+  --serum: #f0b86e;
+  --danger: #d95a4a;
+  --footer-bg: rgba(18, 17, 15, 0.94);
+  --overlay: rgba(8, 7, 5, 0.7);
+  --glow-a: rgba(232, 162, 58, 0.08);
+  --glow-b: rgba(196, 114, 42, 0.05);
+  --ok: #7dba6a;
+  color-scheme: dark;
+}
+
+/* Light House — clean studio daylight */
+html[data-theme="light"] {
+  --bg: #f4f5f8;
+  --bg-elev: #ffffff;
+  --bg-slot: #eef0f5;
+  --bg-slot-hover: #e4e7ef;
+  --bg-muted: #e8eaef;
+  --bg-muted-hover: #dde1ea;
+  --border: #d0d5e0;
+  --border-strong: #a8b0c0;
+  --text: #1a1d26;
+  --text-dim: #5c6578;
+  --text-faint: #8b93a7;
+  --accent: #0d9488;
+  --accent-dim: #0f766e;
+  --accent-glow: rgba(13, 148, 136, 0.12);
+  --on-accent: #ffffff;
+  --warn: #d97706;
+  --serum: #0284c7;
+  --danger: #dc2626;
+  --footer-bg: rgba(255, 255, 255, 0.92);
+  --overlay: rgba(15, 20, 30, 0.45);
+  --glow-a: rgba(13, 148, 136, 0.08);
+  --glow-b: rgba(2, 132, 199, 0.06);
+  --ok: #0d9488;
+  color-scheme: light;
+}
+
+/* Neon Trance — futuristic cyan / magenta on void */
+html[data-theme="neon"] {
+  --bg: #05060c;
+  --bg-elev: #0c0e1a;
+  --bg-slot: #101328;
+  --bg-slot-hover: #161a36;
+  --bg-muted: #080a14;
+  --bg-muted-hover: #0e1120;
+  --border: #1e2748;
+  --border-strong: #3d4d8a;
+  --text: #e8f0ff;
+  --text-dim: #8b9bcf;
+  --text-faint: #5a6a9a;
+  --accent: #22d3ee;
+  --accent-dim: #a855f7;
+  --accent-glow: rgba(34, 211, 238, 0.18);
+  --on-accent: #041016;
+  --warn: #f0abfc;
+  --serum: #e879f9;
+  --danger: #fb7185;
+  --footer-bg: rgba(5, 6, 12, 0.94);
+  --overlay: rgba(0, 0, 10, 0.72);
+  --glow-a: rgba(34, 211, 238, 0.12);
+  --glow-b: rgba(168, 85, 247, 0.14);
+  --ok: #22d3ee;
+  color-scheme: dark;
+}
+
+/* Rainbow Hyperpop — maximal neon spectrum */
+html[data-theme="rainbow"] {
+  --bg: #14081f;
+  --bg-elev: #1f0f33;
+  --bg-slot: #2a1445;
+  --bg-slot-hover: #3a1a5c;
+  --bg-muted: #1a0a2e;
+  --bg-muted-hover: #241040;
+  --border: #6b2d9b;
+  --border-strong: #ff6bcb;
+  --text: #fff8ff;
+  --text-dim: #ffc6ef;
+  --text-faint: #c4a0ff;
+  --accent: #39ff14;
+  --accent-dim: #00f0ff;
+  --accent-glow: rgba(255, 107, 203, 0.28);
+  --on-accent: #14081f;
+  --warn: #ffe600;
+  --serum: #00f0ff;
+  --danger: #ff3366;
+  --footer-bg: rgba(20, 8, 31, 0.92);
+  --overlay: rgba(20, 0, 40, 0.7);
+  --glow-a: rgba(255, 0, 128, 0.2);
+  --glow-b: rgba(0, 255, 200, 0.18);
+  --rainbow-stops: #ff006e, #ff4d6d, #ff8c42, #ffbe0b, #9ef01a, #39ff14,
+    #2dd4bf, #00f0ff, #4cc9f0, #7b61ff, #c77dff, #e056fd, #ff2d95, #ff006e;
+  --ok: #39ff14;
+  color-scheme: dark;
+}

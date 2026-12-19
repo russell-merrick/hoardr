@@ -1,77 +1,5 @@
-:root,
-[data-theme="dark"] {
-  --bg: #0c0d10;
-  --panel: #14161c;
-  --line: #2a2f3a;
-  --ink: #e8eaef;
-  --dim: #8b93a7;
-  --amber: #6ee7b7;
-  --amber-dim: #34d399;
-  --on-accent: #062016;
-  --ok: #6ee7b7;
-  --danger: #f87171;
-  --font-scale: 1;
-}
-[data-theme="lofi"] {
-  --bg: #140f1c;
-  --panel: #1d1629;
-  --line: #382b4d;
-  --ink: #f5ecff;
-  --dim: #b4a4cc;
-  --amber: #f59e42;
-  --amber-dim: #5eead4;
-  --on-accent: #1a1008;
-  --ok: #5eead4;
-  --danger: #fb7185;
-}
-[data-theme="amber"] {
-  --bg: #12110f;
-  --panel: #1b1a17;
-  --line: #2c2a25;
-  --ink: #e8e2d6;
-  --dim: #8a8478;
-  --amber: #e8a23a;
-  --amber-dim: #8a6118;
-  --on-accent: #1a1308;
-  --ok: #7dba6a;
-  --danger: #c44b3c;
-}
-[data-theme="light"] {
-  --bg: #f4f5f8;
-  --panel: #ffffff;
-  --line: #d0d5e0;
-  --ink: #1a1d26;
-  --dim: #5c6578;
-  --amber: #0d9488;
-  --amber-dim: #0f766e;
-  --on-accent: #ffffff;
-  --ok: #0d9488;
-  --danger: #dc2626;
-}
-[data-theme="neon"] {
-  --bg: #05060c;
-  --panel: #0c0e1a;
-  --line: #1e2748;
-  --ink: #e8f0ff;
-  --dim: #8b9bcf;
-  --amber: #22d3ee;
-  --amber-dim: #a855f7;
-  --on-accent: #041016;
-  --ok: #22d3ee;
-  --danger: #fb7185;
-}
-[data-theme="rainbow"] {
-  --bg: #14081f;
-  --panel: #1f0f33;
-  --line: #6b2d9b;
-  --ink: #fff8ff;
-  --dim: #ffc6ef;
-  --amber: #39ff14;
-  --amber-dim: #00f0ff;
-  --on-accent: #14081f;
-  --ok: #39ff14;
-  --danger: #ff3366;
-}
+/* Resampler — theme variables live in /static/themes.css */
+
 [data-theme="pink2"] {
   --bg: #090307;
   --panel: #14060c;
@@ -879,9 +807,8 @@ footer { padding: 8px 28px 24px; color: var(--dim); max-width: 1180px; margin: 0
 }
 
 
-html.embedded header.top,
-html.embedded #library {
-  display: none;
+main {
+  padding-top: 10px;
 }
 .embed-empty {
   margin-top: 28px;
@@ -932,16 +859,4 @@ html.embedded #library {
 }
 .embed-empty-hint {
   min-height: 1.2em;
-}
-
-.embed-only {
-  display: none;
-}
-
-html.embedded .embed-only {
-  display: inline-flex;
-}
-
-html.embedded main {
-  padding-top: 10px;
 }

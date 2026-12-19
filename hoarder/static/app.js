@@ -173,10 +173,56 @@ let sawTransport = false;
 let pausedByHost = false;
 let linkWatching = false;
 let hostFix = { ppq: 0, bpm: 0, playing: false, meter: [4, 4], at: 0, age: 0 };
+let localRepeatTimer = null;
+let localRepeatActive = false;
 
 function isPlaying() {
   if (linkedOn) return linkedAudible;
-  return !audio.paused;
+  return localRepeatActive || !audio.paused;
+}
+
+function localRepeatMs(sample) {
+  const rate = $("repeat")?.value || "";
+  const beats = repeatInterval(rate, meterNum());
+  if (!beats) return 0;
+  const bpm = Number(project.bpm) || Number(sample?.bpm) || 120;
+  return (beats * 60 / bpm) * 1000;
+}
+
+function stopLocalRepeat() {
+  if (localRepeatTimer != null) {
+    clearTimeout(localRepeatTimer);
+    localRepeatTimer = null;
+  }
+  localRepeatActive = false;
+}
+
+function startLocalRepeat(sample) {
+  stopLocalRepeat();
+  const intervalMs = localRepeatMs(sample);
+  if (!intervalMs || linkedOn) return;
+  localRepeatActive = true;
+  const token = loadToken;
+  let nextAt = performance.now() + intervalMs;
+  const tick = () => {
+    localRepeatTimer = null;
+    if (!localRepeatActive || linkedOn || token !== loadToken) return;
+    const ms = localRepeatMs(sample);
+    if (!ms) {
+      stopLocalRepeat();
+      if (audio.paused) stop();
+      return;
+    }
+    try {
+      audio.currentTime = 0;
+      audio.play().catch(() => {});
+    } catch (_) {}
+    nextAt += ms;
+    const now = performance.now();
+    if (nextAt < now + 10) nextAt = now + ms;
+    localRepeatTimer = setTimeout(tick, Math.max(10, nextAt - now));
+  };
+  localRepeatTimer = setTimeout(tick, Math.max(10, nextAt - performance.now()));
 }
 
 function meterNum() {
@@ -1535,6 +1581,7 @@ async function showWaveform(sample, token) {
 
 async function play(sample) {
   const token = ++loadToken;
+  stopLocalRepeat();
   const linked = Boolean(link.connected);
   pausedByHost = false;
   linkedOn = linked;
@@ -1568,6 +1615,7 @@ async function play(sample) {
   } else {
     try {
       await audio.play();
+      startLocalRepeat(sample);
     } catch (_) {
       return;
     }
@@ -1601,6 +1649,7 @@ async function playLinked(sample, token) {
 }
 
 function stop() {
+  stopLocalRepeat();
   if (linkedOn) fetch("/api/link/stop", { method: "POST" }).catch(() => {});
   linkedOn = false;
   linkedAudible = false;
@@ -2283,7 +2332,21 @@ function bind() {
     }
   });
   $("repeat").addEventListener("change", () => {
-    if (link.connected && current && linkedOn) play(current);
+    if (link.connected && current && linkedOn) {
+      play(current);
+      return;
+    }
+    if (!current || !isPlaying()) return;
+    stopLocalRepeat();
+    if ($("repeat").value) {
+      try {
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
+      } catch (_) {}
+      startLocalRepeat(current);
+    } else if (audio.paused) {
+      stop();
+    }
   });
   audio.addEventListener("loadedmetadata", () => applyPitch(current));
   audio.addEventListener("playing", () => {
@@ -2295,7 +2358,7 @@ function bind() {
     stopWave();
   });
   audio.addEventListener("ended", () => {
-    if (linkedOn) return;
+    if (linkedOn || localRepeatActive) return;
     stop();
   });
   if (typeof ResizeObserver !== "undefined") {
@@ -3344,7 +3407,7 @@ async function undoCrateDelete() {
     if (info.update_available && info.latest_version) {
       if (updatePill) {
         updatePill.textContent = `Update v${info.latest_version}`;
-        updatePill.hidden = false;
+        updatePill.hidden = !info.can_auto_install;
       }
       if (checkUpdateBtn) {
         checkUpdateBtn.textContent = info.can_auto_install
@@ -3467,6 +3530,71 @@ async function undoCrateDelete() {
       }).catch(() => {});
     });
   }
+
+  // Persist app window bounds, maximized, and fullscreen state across relaunches.
+  let winStateTimer = null;
+  let lastWinStateJson = "";
+  function currentWindowState() {
+    const sw = window.screen?.width || 0;
+    const sh = window.screen?.height || 0;
+    const aw = window.screen?.availWidth || sw;
+    const ah = window.screen?.availHeight || sh;
+    const fullscreen =
+      Boolean(document.fullscreenElement) ||
+      (sw > 0 && sh > 0 && window.innerWidth >= sw - 4 && window.innerHeight >= sh - 4);
+    const maximized =
+      !fullscreen &&
+      aw > 0 &&
+      ah > 0 &&
+      window.outerWidth >= aw - 20 &&
+      window.outerHeight >= ah - 20;
+    return {
+      fullscreen,
+      maximized,
+      width: Math.round(window.outerWidth || window.innerWidth || 1280),
+      height: Math.round(window.outerHeight || window.innerHeight || 800),
+      left: Math.round(window.screenX ?? window.screenLeft ?? 0),
+      top: Math.round(window.screenY ?? window.screenTop ?? 0),
+    };
+  }
+  function saveWindowStateNow(useBeacon = false) {
+    const payload = JSON.stringify(currentWindowState());
+    if (payload === lastWinStateJson) return;
+    lastWinStateJson = payload;
+    if (useBeacon && navigator.sendBeacon) {
+      try {
+        navigator.sendBeacon("/api/window-state", new Blob([payload], { type: "application/json" }));
+        return;
+      } catch {}
+    }
+    fetch("/api/window-state", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: payload,
+      keepalive: true,
+    }).catch(() => {});
+  }
+  function scheduleWindowStateSave() {
+    clearTimeout(winStateTimer);
+    winStateTimer = setTimeout(() => saveWindowStateNow(false), 450);
+  }
+  document.addEventListener("contextmenu", (event) => {
+    const editable = event.target?.closest?.(
+      'input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]'
+    );
+    if (editable) return;
+    event.preventDefault();
+    if (!event.target?.closest?.("#file-menu")) closeFileMenu();
+    if (!event.target?.closest?.("#folder-menu")) closeFolderMenu();
+  });
+
+  window.addEventListener("resize", scheduleWindowStateSave);
+  document.addEventListener("fullscreenchange", () => saveWindowStateNow(false));
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") saveWindowStateNow(true);
+  });
+  window.addEventListener("pagehide", () => saveWindowStateNow(true));
+  window.addEventListener("beforeunload", () => saveWindowStateNow(true));
 })();
 
 function renderHoardTier(totalSamples) {

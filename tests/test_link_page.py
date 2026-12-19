@@ -278,6 +278,11 @@ def test_page_follows_the_stand_in_then_the_browser(tmp_path: Path) -> None:
         assert tagged is True
         page.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))")
         page.wait("document.querySelector('#tag-editor').hidden")
+        assert page.eval("document.querySelector('#repeat').value") == "1bar"
+        page.eval(
+            "(() => { const r = document.querySelector('#repeat');"
+            " r.value = ''; r.dispatchEvent(new Event('change')); })()"
+        )
         page.eval("document.querySelector('.hit').click()")
         page.wait("document.querySelector('#play').textContent === 'Stop'")
         waved = page.wait(

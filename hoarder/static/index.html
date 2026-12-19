@@ -4,8 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>hoardr</title>
-  <link rel="icon" href="/static/favicon.ico?v=2" sizes="any" />
-  <link rel="icon" type="image/png" href="/static/favicon.png?v=2" />
+  <link rel="icon" href="/static/favicon.ico?v=3" sizes="any" />
+  <link rel="icon" type="image/png" href="/static/favicon.png?v=3" />
   <script>
     try {
       var theme = localStorage.getItem("hoarder-theme");
@@ -16,20 +16,21 @@
       }
     } catch (err) {}
   </script>
-  <link rel="stylesheet" href="/static/styles.css?v=58" />
+  <link rel="stylesheet" href="/static/themes.css?v=1" />
+  <link rel="stylesheet" href="/static/styles.css?v=61" />
 </head>
 <body>
   <div class="app">
     <header class="topbar">
       <div class="brand">
-        <img class="brand-icon" src="/static/favicon.png?v=2" alt="" width="24" height="24" />
+        <img class="brand-icon" src="/static/favicon.png?v=3" alt="" width="24" height="24" />
         <h1>hoardr</h1>
-        <p class="tagline">by Russell Merrick · browse · reroll · resample</p>
+        <p class="tagline">by Russell Merrick · browse · resample · reroll</p>
       </div>
       <nav class="studio-tabs" id="studio-tabs" role="tablist" aria-label="Studio workspace">
         <button type="button" class="studio-tab on" data-tab="browse" role="tab" aria-selected="true"><svg class="tab-px-ico" viewBox="0 0 12 12" width="13" height="13" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M1 4h10v7H1V4zm1 1v5h8V5H2zm1-3h2v2H3V2zm3-1h2v3H6V1zm3 1h1v2H9V2zM3 6h6v1H3V6zm0 2h6v1H3V8z"/></svg>Browse</button>
-        <button type="button" class="studio-tab" data-tab="reroll" role="tab" aria-selected="false"><svg class="tab-px-ico" viewBox="0 0 12 12" width="13" height="13" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M2 1h8v1h1v8h-1v1H2v-1H1V2h1V1zm0 1v8h8V2H2zm1 1h2v2H3V3zm4 0h2v2H7V3zM5 5h2v2H5V5zM3 7h2v2H3V7zm4 0h2v2H7V7z"/></svg>Reroll</button>
         <button type="button" class="studio-tab" data-tab="resample" role="tab" aria-selected="false"><svg class="tab-px-ico" viewBox="0 0 12 12" width="13" height="13" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M2 2h2v2H2V2zm0 6h2v2H2V8zm2-4h2v1H4V4zm0 3h2v1H4V7zm2-2h2v2H6V5zm2-2h2v1H8V3zm0 5h2v1H8V8zm2-6h1v1h-1V2zm0 7h1v1h-1V9z"/></svg>Resample</button>
+        <button type="button" class="studio-tab" data-tab="reroll" role="tab" aria-selected="false"><svg class="tab-px-ico" viewBox="0 0 12 12" width="13" height="13" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M2 1h8v1h1v8h-1v1H2v-1H1V2h1V1zm0 1v8h8V2H2zm1 1h2v2H3V3zm4 0h2v2H7V3zM5 5h2v2H5V5zM3 7h2v2H3V7zm4 0h2v2H7V7z"/></svg>Reroll</button>
       </nav>
       <div class="topbar-actions">
         <button type="button" class="btn update-pill" id="update-pill" hidden title="Install Hoardr update">Update</button>
@@ -95,12 +96,13 @@
             <label class="field">
               <span>Theme</span>
               <select id="theme">
-                <option value="dark">Dark</option>
+                <option value="dark">Dark Deep House</option>
+                <option value="techno">Red Techno</option>
                 <option value="lofi">Lo-Fi Sunset</option>
-                <option value="amber">Amber</option>
-                <option value="light">Light</option>
-                <option value="neon">Neon</option>
-                <option value="rainbow">Rainbow</option>
+                <option value="amber">Amber Jungle</option>
+                <option value="light">Light House</option>
+                <option value="neon">Neon Trance</option>
+                <option value="rainbow">Rainbow Hyperpop</option>
               </select>
             </label>
             <div class="field font-size">
@@ -259,12 +261,12 @@
         <label class="field key-field">
           <span>Repeat</span>
           <select id="repeat" aria-label="Repeat">
-            <option value="" selected>Off</option>
+            <option value="">Off</option>
             <option value="1/16">1/16</option>
             <option value="1/8">1/8</option>
             <option value="1/4">1/4</option>
             <option value="1/2">1/2</option>
-            <option value="1bar">1 bar</option>
+            <option value="1bar" selected>1 bar</option>
             <option value="2bar">2 bars</option>
             <option value="4bar">4 bars</option>
           </select>
@@ -365,6 +367,6 @@
     </div>
   </div>
   <div id="drag-ghost" class="drag-ghost" hidden></div>
-  <script src="/static/app.js?v=64"></script>
+  <script src="/static/app.js?v=68"></script>
 </body>
 </html>
