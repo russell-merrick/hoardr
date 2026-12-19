@@ -207,6 +207,7 @@ def test_telemetry_config_and_api(monkeypatch, tmp_path: Path) -> None:
     import hoarder.telemetry as tel
 
     monkeypatch.setenv("HOARDER_DATA", str(tmp_path))
+    monkeypatch.delenv("HOARDR_NO_TELEMETRY", raising=False)
     monkeypatch.delenv("HOARDER_NO_TELEMETRY", raising=False)
     monkeypatch.delenv("DO_NOT_TRACK", raising=False)
 

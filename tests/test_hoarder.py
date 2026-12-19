@@ -777,8 +777,17 @@ def test_clipboard_roundtrip(tmp_path: Path) -> None:
     target = tmp_path / "tone.wav"
     _wav(target, seconds=0.05)
     try:
-        copy_file(target)
-        found = files_on_clipboard()
+        found: list[str] = []
+        # On fresh headless macOS CI runners, pboard cold-starts lazily and can
+        # drop the very first osascript clipboard write.
+        attempts = 3 if sys.platform == "darwin" else 1
+        for attempt in range(attempts):
+            copy_file(target)
+            found = files_on_clipboard()
+            if found:
+                break
+            if attempt + 1 < attempts:
+                time.sleep(0.25)
         assert len(found) == 1
         assert _same_file(found[0], target)
     finally:
