@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+          - os: macos-latest
+            target: darwin-arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+
+      - name: Install Homebrew ffmpeg-full (librubberband) on macOS
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg-full dylibbundler
+
+      - name: Stage ffmpeg (librubberband)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/bundle_deps.py --target ${{ matrix.target }} --allow-system-ffmpeg
+
+      - name: Run pytest
+        env:
+          PYTHONUTF8: "1"
+          HOARDR_NO_TELEMETRY: "1"
+        run: python -m pytest --ignore=tests/test_link_page.py -v
