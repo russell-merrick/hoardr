@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 
 from hoarder import telemetry
 from hoarder.db import connect, delete_crate, get_crate, list_crates
-from hoarder.dragdrop import drag_file
+from hoarder.dragdrop import drag_file, drag_files
 from hoarder.link import LinkDown
 from hoarder.reroll.bundle_bridge import (
     bundle_to_reroll_session,
@@ -50,7 +50,6 @@ from hoarder.reroll.harmony import (
     validate_progression,
 )
 from hoarder.reroll.midi_util import transpose_semitones_from_name
-from hoarder.reroll.render_sample_loop import parse_bpm_from_name
 from hoarder.reroll.timing import LOOP_BARS
 from hoarder.paths import data_root, is_frozen, serum_cache_dir
 from hoarder.roots import AUDIO_EXT, default_bounces_dir, is_under_root
@@ -148,6 +147,7 @@ class ExportTrack(BaseModel):
     kind: str | None = None
     midi: dict[str, Any] | None = None
     macros: list[float] | None = None
+    pattern: list[int] | None = None
 
 
 class ExportRequest(BaseModel):
@@ -171,7 +171,8 @@ class ExportSelectRequest(BaseModel):
 
 
 class ExportDragRequest(BaseModel):
-    path: str
+    path: str | None = None
+    paths: list[str] = Field(default_factory=list)
 
 
 class HarmonyTrack(BaseModel):
@@ -619,6 +620,8 @@ def create_reroll_router() -> APIRouter:
             raise HTTPException(403, "path not in library")
         if not file_path.is_file():
             raise HTTPException(404, "file not found")
+        from hoarder.reroll.render_sample_loop import parse_bpm_from_name
+
         src_bpm = native_bpm or parse_bpm_from_name(file_path.name)
         tempo = 1.0
         if src_bpm and src_bpm > 0:
@@ -862,7 +865,7 @@ def create_reroll_router() -> APIRouter:
             "use_cache": True,
         }
         if body.macros is not None:
-            payload["macros"] = [max(0.0, min(1.0, float(v))) for v in body.macros[:4]]
+            payload["macros"] = [max(0.0, min(1.0, float(v))) for v in body.macros[:8]]
         if body.notes:
             payload["notes"] = [n.model_dump() for n in body.notes]
         elif body.grid is not None:
@@ -986,9 +989,28 @@ def create_reroll_router() -> APIRouter:
     async def export_drag_file(request: Request, body: ExportDragRequest) -> dict[str, Any]:
         if sys.platform != "win32":
             raise HTTPException(501, "native drag is only available on Windows")
-        file_path = _allowed_export(request, body.path)
-        effect = await asyncio.to_thread(drag_file, file_path)
-        return {"ok": True, "path": str(file_path), "name": file_path.name, "effect": effect}
+        raw_list = list(body.paths or [])
+        if body.path:
+            raw_list.insert(0, body.path)
+        file_paths: list[Path] = []
+        seen: set[str] = set()
+        for raw in raw_list:
+            p = _allowed_export(request, raw)
+            key = str(p).lower()
+            if key not in seen:
+                seen.add(key)
+                file_paths.append(p)
+        if not file_paths:
+            raise HTTPException(400, "no export files to drag")
+        effect = await asyncio.to_thread(drag_files, file_paths)
+        return {
+            "ok": True,
+            "path": str(file_paths[0]),
+            "paths": [str(p) for p in file_paths],
+            "count": len(file_paths),
+            "name": file_paths[0].name if len(file_paths) == 1 else f"{len(file_paths)} files",
+            "effect": effect,
+        }
 
     @router.post("/export/select")
     def export_select_files(request: Request, body: ExportSelectRequest) -> dict[str, Any]:
@@ -1197,5 +1219,34 @@ def create_reroll_router() -> APIRouter:
         except LinkDown as exc:
             raise HTTPException(409, str(exc)) from exc
         return {"ok": True, "path": str(dest), "beats": beats, "bpm": message["bpm"]}
+
+    @router.get("/templates")
+    def get_groove_templates() -> dict[str, Any]:
+        from hoarder.reroll.variations import list_templates
+
+        return {"ok": True, "templates": list_templates()}
+
+    @router.post("/variations/generate")
+    async def post_generate_variations(request: Request) -> dict[str, Any]:
+        from hoarder.reroll.variations import generate_crate_variations
+
+        body = await request.json()
+        slots = body.get("slots") or {}
+        track_order = body.get("track_order") or list(slots.keys())
+        if not slots:
+            raise HTTPException(400, "No tracks in the current crate/session to vary")
+        result = generate_crate_variations(
+            slots=slots,
+            track_order=list(track_order),
+            template_id=str(body.get("template") or "techno"),
+            key=str(body.get("key") or "F minor"),
+            bpm=int(body["bpm"]) if body.get("bpm") else None,
+            bars=int(body.get("bars") or 4),
+            count=int(body.get("count") or 16),
+            lead_mode=str(body.get("lead_mode") or "simple"),
+            progression=body.get("progression"),
+            seed=body.get("seed"),
+        )
+        return {"ok": True, **result}
 
     return router

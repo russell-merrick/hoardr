@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any, Callable
 
 from hoarder.reroll.midi_util import grid_to_notes, write_midi_file
-from hoarder.reroll.render_sample_loop import render_sample_loop
 
 
 def _slug(name: str) -> str:
@@ -50,8 +49,11 @@ def ableton_user_library_samples() -> Path | None:
         home / "Documents" / "Ableton" / "User Library" / "Samples",
         home / "OneDrive" / "Documents" / "Ableton" / "User Library" / "Samples",
     ):
-        if c.is_dir():
-            return c
+        try:
+            if c.is_dir():
+                return c
+        except OSError:
+            continue
     return None
 
 
@@ -170,6 +172,8 @@ def export_loop(
             fname = next_name(label_stem, ".wav")
             dest = folder / fname
             try:
+                from hoarder.reroll.render_sample_loop import render_sample_loop
+
                 rendered = render_sample_loop(
                     src,
                     dest,
@@ -178,6 +182,7 @@ def export_loop(
                     bars=bars,
                     name_blob=f"{display} {src.name}",
                     key=key,
+                    pattern=t.get("pattern") if isinstance(t.get("pattern"), list) else None,
                 )
                 if rendered.get("ok") and dest.is_file():
                     written.append(dest)

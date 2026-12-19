@@ -36,7 +36,7 @@ const state = {
   themeLocked: false,
 };
 
-const THEME_IDS = ["dark", "lofi", "amber", "light", "neon", "rainbow"];
+const THEME_IDS = ["dark", "techno", "lofi", "amber", "light", "neon", "rainbow"];
 
 /**
  * Options → Default instruments (order = track stack order).
@@ -150,6 +150,10 @@ function baseType(id) {
 
 function isSerumType(type) {
   return !SAMPLE_TYPES.has(type);
+}
+
+function isSerumPresetPath(path) {
+  return /\.(fxp|serumpreset|vstpreset)$/i.test(String(path || ""));
 }
 
 function isSerumTrack(id) {
@@ -607,7 +611,7 @@ function buildLoopPeaks(binCount) {
     if (isStem) {
       stampBufferPeaks(lane, buffer, 1, 0, 1);
     } else {
-      const pat = PATTERNS[t];
+      const pat = Array.isArray(state.slots[role]?.pattern) ? state.slots[role].pattern : PATTERNS[t];
       if (pat) {
         for (let step = 0; step < cycle; step++) {
           if (!pat[step % 16]) continue;
@@ -1408,7 +1412,7 @@ function isMusicalSampleTrack(role) {
   if (serumStemRoles[role]) return false;
   if (s.kind === "serum") return false;
   const path = String(s.path || "");
-  if (/\.(fxp|serumpreset)$/i.test(path)) return false;
+  if (isSerumPresetPath(path)) return false;
   const t = baseType(role);
   if (!KEY_TRANSPOSE_TYPES.has(t)) return false;
   if (t === "lead_audio" || t === "bass_audio") return true;
@@ -2145,7 +2149,7 @@ function scheduleStep(step, when) {
       }
       continue;
     }
-    const pat = PATTERNS[t];
+    const pat = Array.isArray(state.slots[role]?.pattern) ? state.slots[role].pattern : PATTERNS[t];
     if (pat && pat[stepInBar]) {
       let g = SLOT_GAIN[t] ?? 0.7;
       if (t === "hats" && stepInBar % 2 === 1) g *= 0.65;
@@ -2266,8 +2270,7 @@ function scheduleLiveSerumRefresh(role, { delayMs = 120 } = {}) {
   if (!role || !isPlaying || !isSerumTrack(role)) return;
   const s = state.slots[role];
   if (!s?.midi?.grid || !s.path) return;
-  const pl = String(s.path).toLowerCase();
-  if (!pl.endsWith(".fxp") && !pl.endsWith(".serumpreset")) return;
+  if (!isSerumPresetPath(s.path)) return;
 
   // Instant feedback: JS synth follows the new MIDI while bounce runs
   beginProvisionalJsSynth(role);
@@ -2303,9 +2306,8 @@ async function renderOneSerumStem(role, opts = {}) {
   if (!isSerumTrack(role)) return null;
   const s = state.slots[role];
   if (!s?.midi?.grid || !s.path) return null;
-  // Any .fxp / .SerumPreset path is a host bounce candidate
-  const pl = String(s.path).toLowerCase();
-  if (!pl.endsWith(".fxp") && !pl.endsWith(".serumpreset")) return null;
+  // Any .fxp / .SerumPreset / .vstpreset path is a host bounce candidate
+  if (!isSerumPresetPath(s.path)) return null;
 
   const bpm = getBpm();
   const key = slotMidiKey(role);
@@ -2433,7 +2435,7 @@ async function refreshPlayingTrack(role, opts = {}) {
   const isSerum =
     isSerumTrack(role) ||
     s.kind === "serum" ||
-    /\.(fxp|serumpreset)$/i.test(String(s.path || ""));
+    isSerumPresetPath(s.path);
 
   try {
     if (isSerum) {
@@ -2702,8 +2704,7 @@ function serumRolesNeedingBounce() {
     if (!isSerumTrack(role)) return false;
     const s = state.slots[role];
     if (!s?.path || !s?.midi?.grid) return false;
-    const pl = String(s.path).toLowerCase();
-    return pl.endsWith(".fxp") || pl.endsWith(".serumpreset");
+    return isSerumPresetPath(s.path);
   });
 }
 
@@ -4136,7 +4137,7 @@ async function doReroll(role) {
   }
   const ext = (data.ext || data.path || "").toString().toLowerCase();
   const kind =
-    ext.includes("serumpreset") || ext.endsWith(".serumpreset")
+    ext.includes("serumpreset") || ext.includes("vstpreset")
       ? "S2"
       : ext.includes(".fxp")
         ? "S1"
@@ -4178,9 +4179,8 @@ async function openSerumUi(role) {
   }
   const path = state.slots[role]?.path;
   const body = {};
-  if (path) {
-    const pl = String(path).toLowerCase();
-    if (pl.endsWith(".fxp") || pl.endsWith(".serumpreset")) body.fxp = path;
+  if (path && isSerumPresetPath(path)) {
+    body.fxp = path;
   }
   setStatus(`Opening Serum UI${body.fxp ? " · loading preset…" : "…"}`);
   const result = await api("/api/serum/open", {
@@ -4561,8 +4561,7 @@ async function loadMacrosForEditor(role) {
   if (status) status.textContent = "Loading macros from preset…";
 
   const path = state.slots[role]?.path;
-  const pl = path ? String(path).toLowerCase() : "";
-  if (!pl.endsWith(".fxp") && !pl.endsWith(".serumpreset")) {
+  if (!isSerumPresetPath(path)) {
     ed.draft.macroMeta = [];
     ed.draft.macros = null;
     wrap?.classList.remove("is-loading");
@@ -5650,6 +5649,7 @@ function cloneSlotSnapshot(s) {
     serumType: s.serumType || null,
     midi: cloneMidi(s.midi),
     macros: cloneMacros(s.macros),
+    pattern: Array.isArray(s.pattern) ? [...s.pattern] : null,
   };
 }
 
@@ -5746,6 +5746,7 @@ function restoreDocSnapshot(snap) {
         serumType: raw.serumType || (isSerumType(type) ? type : "any"),
         midi: cloneMidi(raw.midi),
         macros: cloneMacros(raw.macros),
+        pattern: Array.isArray(raw.pattern) ? [...raw.pattern] : null,
       };
       const art = buildSlotElement(id, type);
       list.appendChild(art);
@@ -6206,12 +6207,13 @@ function initUiChrome() {
     const theme = normalizeTheme(ev.target.value);
     applyTheme(theme);
     const labels = {
-      dark: "Dark",
+      dark: "Dark Deep House",
+      techno: "Red Techno",
       lofi: "Lo-Fi Sunset",
-      amber: "Amber",
-      light: "Light",
-      neon: "Neon",
-      rainbow: "Rainbow",
+      amber: "Amber Jungle",
+      light: "Light House",
+      neon: "Neon Trance",
+      rainbow: "Rainbow Hyperpop",
     };
     setStatus(`Theme · ${labels[theme] || theme}`);
     scheduleSaveUserSettings({ immediate: true });
@@ -6594,7 +6596,11 @@ function initUiChrome() {
     doExportLoop().catch((e) => setStatus(`Export failed: ${e.message || e}`));
   });
   $("#btn-open-export")?.addEventListener("click", () => {
-    api("/api/export/open", { method: "POST", body: "{}" })
+    const folder = lastExport?.folder || null;
+    api("/api/export/open", {
+      method: "POST",
+      body: JSON.stringify(folder ? { path: folder } : {}),
+    })
       .then((r) => setStatus(`Opened export folder · ${r.path || "exports"}`))
       .catch((e) => setStatus(`Open folder failed: ${e.message}`));
   });
@@ -6646,11 +6652,13 @@ let lastExport = null;
  * Also mirrors to ABLETON_DROP and Live User Library / Reroll.
  */
 async function doExportLoop() {
-  const ids = activeTrackIds();
-  if (!ids.length) {
+  const allIds = activeTrackIds();
+  if (!allIds.length) {
     setStatus("Nothing to export — add tracks first");
     return;
   }
+  const audible = allIds.filter((id) => isTrackAudible(id));
+  const ids = audible.length ? audible : allIds;
   const tracks = ids.map((id) => {
     const s = state.slots[id] || {};
     const out = {
@@ -6665,6 +6673,9 @@ async function doExportLoop() {
     }
     if (Array.isArray(s.macros) && s.macros.length) {
       out.macros = s.macros.slice(0, 8).map(max01);
+    }
+    if (Array.isArray(s.pattern) && s.pattern.length) {
+      out.pattern = s.pattern.slice(0, 16).map((v) => (v ? 1 : 0));
     }
     return out;
   });
@@ -6696,7 +6707,7 @@ async function doExportLoop() {
       const msg = String(e.message || e);
       if (/404|not found/i.test(msg)) {
         setStatus(
-          "Export API missing — restart the backend (uvicorn), hard-refresh the page, try again"
+          "Export API missing — restart Hoardr and try again"
         );
       }
       throw e;
@@ -6707,7 +6718,6 @@ async function doExportLoop() {
           ...(result.audio || []).map((a) => ({ ...a, role: "audio" })),
           ...(result.midi || []).map((m) => ({ ...m, role: "midi" })),
         ];
-    // Show tray immediately (don't wait on file prefetch — that was hiding the UI)
     lastExport = {
       files,
       folder: result.folder || null,
@@ -6719,44 +6729,9 @@ async function doExportLoop() {
     renderExportDropTray(result, files);
     const n = files.length;
     const errs = Array.isArray(result.errors) ? result.errors.length : 0;
-    let msg = `Exported ${n} clip${n === 1 ? "" : "s"}`;
-    if (lastExport.alsPath) {
-      msg += " · .als Live Set ready";
-    } else if (writeAls) {
-      const alsErr = result.als?.error || "not written — restart uvicorn & re-export";
-      msg += ` · .als failed (${alsErr})`;
-    }
-    if (result.user_library_folder) msg += " · also in Live User Library → Samples → Reroll";
+    let msg = `Ready · ${n} clip${n === 1 ? "" : "s"} — drag straight into Ableton`;
     if (errs) msg += ` · ${errs} warning${errs === 1 ? "" : "s"}`;
     setStatus(msg);
-    // Prefer highlighting the .als in Explorer so it's impossible to miss.
-    // Fallback: multi-select audio stems for drag into Live.
-    if (lastExport.alsPath) {
-      api("/api/export/open", {
-        method: "POST",
-        body: JSON.stringify({ path: lastExport.alsPath }),
-      })
-        .then(() => {
-          setStatus(
-            `${msg} · Explorer has the .als selected — double-click it to open in Live`
-          );
-        })
-        .catch((e) => {
-          setStatus(`${msg} · open .als failed (${e.message || e})`);
-        });
-    } else if (n > 0) {
-      selectExportInExplorer({ audioOnly: true })
-        .then(() => {
-          setStatus(
-            `${msg} · Explorer: audio selected — drop BELOW tracks (empty area) for one track each`
-          );
-        })
-        .catch((e) => {
-          setStatus(
-            `${msg} · Select in Explorer, drop on empty Live area (${e.message || e})`
-          );
-        });
-    }
     return result;
   } finally {
     endTransportBusy();
@@ -6829,12 +6804,99 @@ async function selectOneExportFile(index) {
   await selectExportInExplorer({ paths: [meta.abs_path] });
 }
 
+const _isWinDesktop = /Windows/i.test(navigator.userAgent || "");
+let _exportDragInFlight = false;
+
+function exportPathsByKind(kind) {
+  const list = lastExport?.files || [];
+  if (kind === "audio") {
+    return list
+      .filter((f) => f.role === "audio" || (!f.role && !String(f.name || "").toLowerCase().endsWith(".mid")))
+      .map((f) => f.abs_path)
+      .filter(Boolean);
+  }
+  if (kind === "midi") {
+    return list
+      .filter((f) => f.role === "midi" || f.kind === "midi" || String(f.name || "").toLowerCase().endsWith(".mid"))
+      .map((f) => f.abs_path)
+      .filter(Boolean);
+  }
+  return list.map((f) => f.abs_path).filter(Boolean);
+}
+
+function bindNativeExportDrag(el, getPaths, labelFn) {
+  if (!el || el.dataset.nativeDragBound) return;
+  el.dataset.nativeDragBound = "1";
+  el.draggable = false;
+  el.removeAttribute("draggable");
+  let justDragged = false;
+
+  el.addEventListener("pointerdown", (e) => {
+    if (!_isWinDesktop || e.button !== 0 || _exportDragInFlight) return;
+    const paths = getPaths();
+    if (!paths || !paths.length) return;
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const onMove = async (ev) => {
+      if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      if (_exportDragInFlight) return;
+      _exportDragInFlight = true;
+      justDragged = true;
+      const label = labelFn(paths);
+      setStatus(`Dragging ${label} — hold Ctrl in Arrangement View for separate tracks`);
+      try {
+        const res = await api("/api/export/drag", {
+          method: "POST",
+          body: JSON.stringify({ paths }),
+        });
+        setStatus(res?.effect ? `Dropped ${label} into Ableton` : `Drag cancelled (${label})`);
+      } catch (err) {
+        setStatus(`Drag failed: ${err.message || err}`);
+      } finally {
+        _exportDragInFlight = false;
+        setTimeout(() => {
+          justDragged = false;
+        }, 120);
+      }
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  });
+
+  el.addEventListener("click", () => {
+    if (justDragged) return;
+    const paths = getPaths();
+    if (!paths || !paths.length) {
+      setStatus("Export first");
+      return;
+    }
+    if (_isWinDesktop) {
+      setStatus("Press and drag straight into Ableton (hold Ctrl in Arrangement View for separate tracks)");
+    } else {
+      selectExportInExplorer({ paths }).catch((e) =>
+        setStatus(`Open folder failed: ${e.message || e}`)
+      );
+    }
+  });
+}
+
 function renderExportDropTray(result, files) {
   const panel = $("#export-drop");
   const chips = $("#export-chips");
   const meta = $("#export-drop-meta");
   const alsEl = $("#export-als-path");
   const btnAls = $("#btn-open-als");
+  const dragAll = $("#export-drag-all");
+  const dragMidi = $("#export-drag-midi");
   if (!panel || !chips) {
     console.warn("export-drop panel missing from DOM — hard-refresh the page");
     setStatus("Export UI missing — hard-refresh the browser (Ctrl+F5)");
@@ -6867,6 +6929,16 @@ function renderExportDropTray(result, files) {
   panel.classList.add("is-open");
   chips.innerHTML = "";
   const list = Array.isArray(files) ? files : [];
+  const audioPaths = exportPathsByKind("audio");
+  const midiPaths = exportPathsByKind("midi");
+  if (dragAll) {
+    dragAll.hidden = !audioPaths.length;
+    dragAll.textContent = `⠿ Drag all stems into Ableton (${audioPaths.length} audio)`;
+  }
+  if (dragMidi) {
+    dragMidi.hidden = !midiPaths.length;
+    dragMidi.textContent = `⠿ Drag all MIDI into Ableton (${midiPaths.length} MIDI)`;
+  }
   if (meta) {
     meta.textContent = `${list.length} file${list.length === 1 ? "" : "s"} · ${result.bpm || getBpm()} BPM`;
   }
@@ -6884,16 +6956,16 @@ function renderExportDropTray(result, files) {
       "export-chip" +
       (f.role === "midi" || f.kind === "midi" ? " is-midi" : "") +
       (f.role === "als" || f.kind === "als" ? " is-als" : "");
-    // Not draggable — browser→Live always 🚫; click opens Explorer with this file
-    chip.draggable = false;
-    chip.textContent = f.name || f.file || `clip ${i + 1}`;
-    chip.title = "Click → select in Explorer, then drag into Ableton";
+    chip.textContent = `⠿ ${f.name || f.file || `clip ${i + 1}`}`;
+    chip.title = _isWinDesktop
+      ? "Press and drag this clip directly into Ableton"
+      : "Click to reveal in folder";
     chip.dataset.idx = String(i);
-    chip.addEventListener("click", () => {
-      selectOneExportFile(i).catch((e) =>
-        setStatus(`Select failed: ${e.message || e}`)
-      );
-    });
+    bindNativeExportDrag(
+      chip,
+      () => (f.abs_path ? [f.abs_path] : []),
+      () => f.name || f.file || `clip ${i + 1}`
+    );
     chips.appendChild(chip);
   });
   try {
@@ -6905,29 +6977,37 @@ function renderExportDropTray(result, files) {
 
 function bindExportDragAll() {
   const el = $("#export-drag-all");
-  if (!el || el.dataset.bound) return;
-  el.dataset.bound = "1";
-  el.draggable = false;
-  el.removeAttribute("draggable");
-  const openAll = () => {
-    // Prefer audio stems so multi-drop → one audio track per role (Kick, Bass, …)
-    selectExportInExplorer({ audioOnly: true }).catch((e) =>
-      setStatus(`Select in Explorer failed: ${e.message || e}`)
+  if (el) {
+    bindNativeExportDrag(
+      el,
+      () => exportPathsByKind("audio"),
+      (paths) => `${paths.length} audio stem${paths.length === 1 ? "" : "s"}`
     );
-  };
-  el.addEventListener("click", openAll);
-  el.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter" || ev.key === " ") {
-      ev.preventDefault();
-      openAll();
-    }
-  });
-  el.tabIndex = 0;
-  el.setAttribute("role", "button");
+    el.tabIndex = 0;
+    el.setAttribute("role", "button");
+  }
+  const midiEl = $("#export-drag-midi");
+  if (midiEl) {
+    bindNativeExportDrag(
+      midiEl,
+      () => exportPathsByKind("midi"),
+      (paths) => `${paths.length} MIDI clip${paths.length === 1 ? "" : "s"}`
+    );
+    midiEl.tabIndex = 0;
+    midiEl.setAttribute("role", "button");
+  }
 }
 
 async function init() {
+  document.addEventListener("contextmenu", (event) => {
+    const editable = event.target?.closest?.(
+      'input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]), textarea, [contenteditable="true"]'
+    );
+    if (editable) return;
+    event.preventDefault();
+  });
   initUiChrome();
+  initVariationsUi();
   initThemePanel();
   initMidiEditorUi();
   initWaveOverview();
@@ -7018,6 +7098,262 @@ async function init() {
       }
     });
   }
+}
+
+// ── Groove Templates & Crate Variations ──────────────────────────────────────
+const variationState = {
+  templates: [],
+  items: [],
+  activeIndex: -1,
+  kept: new Set(),
+  keptOnly: false,
+};
+
+function visibleVariationIndices() {
+  const all = variationState.items.map((_, i) => i);
+  if (!variationState.keptOnly) return all;
+  return all.filter((i) => variationState.kept.has(i));
+}
+
+function renderVariationStrip() {
+  const nav = $("#variations-nav");
+  const pills = $("#var-pills");
+  const counter = $("#var-counter");
+  const summary = $("#var-summary");
+  const keepBtn = $("#btn-var-keep");
+  const keptOnlyBtn = $("#btn-var-kept-only");
+  if (!nav || !pills) return;
+
+  if (!variationState.items.length) {
+    nav.hidden = true;
+    return;
+  }
+  nav.hidden = false;
+
+  const idx = variationState.activeIndex;
+  const cur = variationState.items[idx];
+  const total = variationState.items.length;
+  if (counter) counter.textContent = cur ? `Var ${idx + 1} / ${total}` : `0 / ${total}`;
+  if (summary) summary.textContent = cur ? cur.summary || "" : "";
+
+  const isKept = variationState.kept.has(idx);
+  if (keepBtn) {
+    keepBtn.classList.toggle("on", isKept);
+    keepBtn.setAttribute("aria-pressed", String(isKept));
+    keepBtn.textContent = isKept ? "★ Kept" : "☆ Keep";
+  }
+  if (keptOnlyBtn) {
+    keptOnlyBtn.classList.toggle("on", variationState.keptOnly);
+    keptOnlyBtn.setAttribute("aria-pressed", String(variationState.keptOnly));
+    keptOnlyBtn.textContent = `Kept (${variationState.kept.size})`;
+  }
+
+  pills.innerHTML = "";
+  const indices = visibleVariationIndices();
+  if (!indices.length) {
+    const empty = document.createElement("span");
+    empty.className = "variations-summary";
+    empty.textContent = "No kept variations yet — click ☆ Keep on any winner.";
+    pills.appendChild(empty);
+    return;
+  }
+
+  for (const i of indices) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "var-pill";
+    if (i === idx) btn.classList.add("active");
+    if (variationState.kept.has(i)) btn.classList.add("kept");
+    btn.textContent = variationState.kept.has(i) ? `★${i + 1}` : String(i + 1);
+    btn.title = variationState.items[i]?.summary || `Variation ${i + 1}`;
+    btn.addEventListener("click", () => applyVariation(i));
+    pills.appendChild(btn);
+  }
+}
+
+async function applyVariation(index, { pushToUndo = true, autoPlay = false } = {}) {
+  const v = variationState.items[index];
+  if (!v) return;
+  if (pushToUndo) pushUndo(`Variation ${index + 1}`);
+
+  const wasPlaying = Boolean(isPlaying || isPlayPending);
+  if (wasPlaying) stopAll();
+
+  variationState.activeIndex = index;
+
+  if (v.bars != null) applyLoopBars(snapLoopBars(v.bars, 4));
+  if (v.style != null) setStyleValue(v.style);
+  if (v.progression) {
+    state.progression = cloneProgression(v.progression);
+    renderThemePanel();
+  }
+
+  const overrides = v.slots || {};
+  for (const id of state.trackOrder) {
+    const ov = overrides[id];
+    const s = state.slots[id];
+    if (!ov || !s) continue;
+    s.muted = Boolean(ov.muted);
+    if (Array.isArray(ov.pattern)) {
+      s.pattern = [...ov.pattern];
+    }
+    if (ov.midi) {
+      s.midi = cloneMidi(ov.midi);
+      if (typeof serumStemRoles === "object" && serumStemRoles[id]) {
+        delete serumStemRoles[id];
+      }
+      if (scheduler.buffers && scheduler.buffers[id] && isSerumTrack(id)) {
+        delete scheduler.buffers[id];
+      }
+      if (typeof midiEditors === "object" && midiEditors[id] && typeof renderMidiEditor === "function") {
+        try {
+          renderMidiEditor(id);
+        } catch {}
+      }
+    }
+    syncMuteUi(id);
+  }
+
+  markWaveDirty();
+  drawWaveformFrame();
+  renderVariationStrip();
+  setStatus(`Var ${index + 1}/${variationState.items.length} · ${v.summary || ""}`);
+
+  if (wasPlaying || autoPlay) {
+    isPlayPending = true;
+    updatePlayButton();
+    playLoop().catch((e) => {
+      isPlayPending = false;
+      isPlaying = false;
+      updatePlayButton();
+      setStatus(`Play failed: ${e.message || e}`);
+    });
+  }
+}
+
+function applyGrooveTemplateDefaults(templateId) {
+  const tpl = variationState.templates.find((t) => t.id === templateId);
+  if (!tpl) return;
+  const bpmEl = $("#bpm");
+  const leadEl = $("#var-lead-mode");
+  if (bpmEl && tpl.bpm) bpmEl.value = String(tpl.bpm);
+  const bars = snapLoopBars(tpl.bars || 4, 4);
+  applyLoopBars(bars);
+  if (tpl.style) setStyleValue(tpl.style);
+  if (leadEl && tpl.lead_mode) leadEl.value = tpl.lead_mode;
+  invalidateSerumStemsForBpmChange();
+  if (isPlaying) scheduleSerumRefreshForNewBpm();
+  scheduleSaveUserSettings();
+  setStatus(`Template: ${tpl.label || tpl.style || templateId} (${tpl.bpm} BPM · ${bars} bars)`);
+}
+
+async function runGenerateCrateVariations({ countOverride = null, fromTemplate = false } = {}) {
+  const btn = $("#btn-crate-variations");
+  const templateId = $("#var-template")?.value || "techno";
+  const leadMode = $("#var-lead-mode")?.value || "simple";
+  const count = countOverride || Number($("#var-count")?.value || 16);
+
+  const filled = state.trackOrder.filter((id) => state.slots[id] && !state.slots[id].empty);
+  if (!filled.length) {
+    setStatus("Load a Crate/Bundle (or roll tracks) first, then click Crate Variations");
+    return;
+  }
+
+  if (btn) btn.disabled = true;
+  setStatus(fromTemplate ? `Applying ${templateId} template…` : `Generating ${count} crate variations…`);
+  try {
+    const slotsPayload = {};
+    for (const id of filled) {
+      const s = state.slots[id];
+      slotsPayload[id] = {
+        type: s.type || baseType(id),
+        role: s.role || baseType(id),
+        kind: s.kind || (isSerumTrack(id) ? "serum" : "sample"),
+        name: s.name || "",
+        path: s.path || "",
+        empty: false,
+      };
+    }
+
+    const targetBars = getLoopBars() === 1 ? 4 : getLoopBars();
+    const data = await api("/api/variations/generate", {
+      method: "POST",
+      body: JSON.stringify({
+        slots: slotsPayload,
+        track_order: filled,
+        template: templateId,
+        key: $("#key")?.value || "F minor",
+        bpm: getBpm(),
+        bars: targetBars,
+        count,
+        lead_mode: leadMode,
+        progression: isThemeLocked() ? state.progression : null,
+      }),
+    });
+
+    variationState.items = Array.isArray(data.variations) ? data.variations : [];
+    variationState.kept.clear();
+    variationState.keptOnly = false;
+    variationState.activeIndex = -1;
+
+    if (variationState.items.length) {
+      await applyVariation(0, { pushToUndo: true, autoPlay: false });
+    } else {
+      renderVariationStrip();
+    }
+  } catch (err) {
+    const msg = String(err?.message || err || "Unknown error");
+    const hint = msg.toLowerCase().includes("not found")
+      ? "Variations endpoint not loaded yet — restart Hoardr to activate new backend routes."
+      : `Variations failed: ${msg}`;
+    setStatus(hint);
+    const nav = $("#variations-nav");
+    const summary = $("#var-summary");
+    if (nav && summary && !variationState.items.length) {
+      nav.hidden = false;
+      summary.textContent = hint;
+    }
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function stepVariation(delta) {
+  const list = visibleVariationIndices();
+  if (!list.length) return;
+  const pos = list.indexOf(variationState.activeIndex);
+  const nextPos = pos < 0 ? 0 : (pos + delta + list.length) % list.length;
+  applyVariation(list[nextPos]);
+}
+
+function initVariationsUi() {
+  api("/api/templates")
+    .then((data) => {
+      if (Array.isArray(data?.templates)) {
+        variationState.templates = data.templates;
+      }
+    })
+    .catch(() => {});
+
+  $("#var-template")?.addEventListener("change", (e) => {
+    applyGrooveTemplateDefaults(e.target.value || "techno");
+  });
+  $("#btn-crate-variations")?.addEventListener("click", () => {
+    runGenerateCrateVariations();
+  });
+  $("#btn-var-prev")?.addEventListener("click", () => stepVariation(-1));
+  $("#btn-var-next")?.addEventListener("click", () => stepVariation(1));
+  $("#btn-var-keep")?.addEventListener("click", () => {
+    const idx = variationState.activeIndex;
+    if (idx < 0) return;
+    if (variationState.kept.has(idx)) variationState.kept.delete(idx);
+    else variationState.kept.add(idx);
+    renderVariationStrip();
+  });
+  $("#btn-var-kept-only")?.addEventListener("click", () => {
+    variationState.keptOnly = !variationState.keptOnly;
+    renderVariationStrip();
+  });
 }
 
 document.addEventListener("DOMContentLoaded", init);

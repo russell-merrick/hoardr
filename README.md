@@ -4,7 +4,7 @@
 
 Most producers end up as sample hoarders with tens of thousands of samples and synth presets scattered across downloaded packs, user folders, and external drives. Finding the right kick or pad is only half the problem — once you find it, you still want to hear it in context, chop it into a new pattern, or throw a rough groove together before committing to a full DAW session.
 
-Hoardr puts all three steps in one local studio app: **Browse**, **Reroll**, and **Resample**. It reads the folders already on your disk and never moves, renames, or deletes your files.
+Hoardr puts all three steps in one local studio app: **Browse**, **Resample**, and **Reroll**. It reads the folders already on your disk and never moves, renames, or deletes your files.
 
 ## What's inside
 
@@ -19,21 +19,21 @@ Your sample and preset library in one searchable list.
 - **Hoard folder browser:** Open the folder icon in the header to browse indexed directories, reveal them in Explorer or Finder, or hide folders from search results without touching disk.
 - **Keyboard shortcuts:** `Space` play/stop, `↑`/`↓` previous/next, `/` focus search, `F` favorite, `R` random match, `Esc` close menus.
 
-### Reroll
-An 8-track groove sketchpad fed directly by your Hoardr library and Bundles.
-
-- **Instant grooves from your own sounds:** Pick a genre, BPM, key, and bar count to roll an 8-track loop combining drums, audio loops, and live-rendered Serum 1 & 2 presets.
-- **Tied to Bundles:** Load any Bundle from Browse straight into Reroll, swap individual tracks, edit MIDI clips, lock tracks you like, and save the session back to your Bundle.
-- **Export:** Bounce individual stems, MIDI clips, or the full loop to drop into your DAW.
-
 ### Resample
 A live sample chopper and pitch-aware sequencer for turning any sound into a new loop.
 
 - **One-click handoff:** Click **✂️ Resample** on the Browse player bar (or right-click a sample) to load it straight into Resample, or pull a random pitched sample from your library.
 - **Chop, sequence, and bounce:** Detect pitch and transients, reshape the pattern with the sequencer and helm controls, audition live at your target BPM and key, and bounce the result back out.
 
+### Reroll
+A groove sketchpad and crate variation generator fed directly by your Hoardr library and Bundles.
+
+- **Crate variations & groove templates:** Load a Bundle/Crate from Browse, pick a genre template (**Techno**, **Psytrance**, **House**, **DnB / Jungle**, **Minimal / Deep**, **Trance**), and spin rapid 4-bar variations using only the elements in your crate — starring winners as you audition.
+- **Tied to Bundles:** Swap individual tracks, edit MIDI clips, lock tracks you like, and save the session back to your Bundle.
+- **Export:** Bounce individual stems, MIDI clips, or the full loop to drop into your DAW.
+
 ### Studio-wide
-- **Consistent themes:** Dark, Amber, Light, Neon, and Rainbow themes — plus font scaling (80% to 160%) — stay in sync across Browse, Reroll, and Resample.
+- **Consistent themes:** Dark Deep House, Red Techno, Lo-Fi Sunset, Amber Jungle, Light House, Neon Trance, and Rainbow Hyperpop — plus font scaling (80% to 160%) — all share a single stylesheet (`themes.css`) and stay in sync across Browse, Resample, and Reroll.
 - **Non-destructive catalog:** Everything lives in a local SQLite database (`library.db`) and `roots.json` (neither is tracked in git). Offline drives are skipped cleanly without wiping their catalog entries.
 
 ## Run from source

@@ -226,6 +226,7 @@ def render_sample_loop(
     bars: int = LOOP_BARS,
     name_blob: str | None = None,
     key: str | None = None,
+    pattern: list[int] | None = None,
 ) -> dict[str, Any]:
     """Render one sample track as a full-loop WAV using Rubber Band when available."""
     src = Path(sample_path)
@@ -286,7 +287,7 @@ def render_sample_loop(
             _mix_at(out, bed, pos, gain)
             pos += bed.shape[0]
     else:
-        pat = PATTERNS.get(ttype)
+        pat = pattern if (isinstance(pattern, list) and len(pattern) >= 16) else PATTERNS.get(ttype)
         sp = sec_per_16th(bpm)
         native = parse_bpm_from_name(blob)
         tempo_rate = float(bpm) / native if native else 1.0

@@ -1,4 +1,4 @@
-"""Drag one file into another program as CF_HDROP.
+"""Drag one or more files into another program as CF_HDROP.
 
 A browser drag cannot carry a real file path. Ableton rejects that drop.
 DoDragDrop from this process is the same file drop Explorer uses, which
@@ -12,6 +12,7 @@ and a timer keeps the drag following the cursor while Edge still owns the click.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 import queue
 import sys
 import threading
@@ -128,15 +129,26 @@ def _matches(fmt: _FORMATETC) -> bool:
     return fmt.cfFormat == CF_HDROP and (fmt.tymed & TYMED_HGLOBAL) != 0
 
 
-def hdrop_bytes(path: Path) -> bytes:
-    encoded = str(path.resolve()).encode("utf-16-le") + b"\x00\x00\x00\x00"
+def _normalize_paths(paths: Path | str | Sequence[Path | str]) -> list[Path]:
+    if isinstance(paths, (str, Path)):
+        items = [Path(paths)]
+    else:
+        items = [Path(p) for p in paths]
+    if not items:
+        raise ValueError("at least one file path is required for CF_HDROP")
+    return items
+
+
+def hdrop_bytes(paths: Path | str | Sequence[Path | str]) -> bytes:
+    items = _normalize_paths(paths)
+    encoded = b"".join(str(p.resolve()).encode("utf-16-le") + b"\x00\x00" for p in items) + b"\x00\x00"
     header = _DropFiles()
     header.pFiles = ctypes.sizeof(_DropFiles)
     header.fWide = True
     return bytes(header) + encoded
 
 
-def _alloc_hdrop(path: Path):
+def _alloc_hdrop(paths: Path | str | Sequence[Path | str]):
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
     kernel32.GlobalAlloc.restype = ctypes.c_void_p
@@ -146,7 +158,7 @@ def _alloc_hdrop(path: Path):
     kernel32.GlobalUnlock.restype = wintypes.BOOL
     kernel32.GlobalFree.argtypes = [ctypes.c_void_p]
     kernel32.GlobalFree.restype = ctypes.c_void_p
-    payload = hdrop_bytes(path)
+    payload = hdrop_bytes(paths)
     handle = kernel32.GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, len(payload))
     if not handle:
         raise OSError("could not allocate the drag file")
@@ -288,16 +300,16 @@ def _enum_qi(this, iid, out):
     return _hr(E_NOINTERFACE)
 
 
-def make_data_object(path: Path, alive: list[object] | None = None):
-    """IDataObject that offers this one file. The object stays alive with the returned tuple."""
+def make_data_object(paths: Path | str | Sequence[Path | str], alive: list[object] | None = None):
+    """IDataObject that offers one or more files via CF_HDROP. Stays alive with the returned tuple."""
     keep = alive if alive is not None else []
-    state = {"path": path, "down": False, "keep": keep}
+    state = {"paths": _normalize_paths(paths), "down": False, "keep": keep}
 
     def get_data(_this, fmt, medium):
         if not _matches(fmt.contents):
             return _hr(0x80040064)  # DV_E_FORMATETC
         medium.contents.tymed = TYMED_HGLOBAL
-        medium.contents.hGlobal = _alloc_hdrop(state["path"])
+        medium.contents.hGlobal = _alloc_hdrop(state["paths"])
         medium.contents.pUnkForRelease = None
         return S_OK
 
@@ -470,7 +482,7 @@ def _attach_cursor_thread(user32) -> int:
     return other
 
 
-def _drag_now(path: Path) -> int:
+def _drag_now(paths: Sequence[Path]) -> int:
     user32 = _user32()
     # Ensure a message queue exists and is empty before starting the modal drag loop.
     _drain_messages(user32)
@@ -487,7 +499,7 @@ def _drag_now(path: Path) -> int:
     timer = user32.SetTimer(None, 0, 30, None)
     alive: list[object] = []
     try:
-        data, _data_vtbl = make_data_object(path, alive=alive)
+        data, _data_vtbl = make_data_object(paths, alive=alive)
         source, _source_vtbl = make_drop_source(alive=alive)
         effect = wintypes.DWORD(0)
         ole32.DoDragDrop(
@@ -509,10 +521,11 @@ def _drag_now(path: Path) -> int:
 _drag_lock = threading.Lock()
 
 
-def drag_file(path: Path) -> int:
-    """Run a copy drag of this file on a fresh STA thread. Returns the drop effect, or 0 when cancelled."""
+def drag_files(paths: Sequence[Path | str]) -> int:
+    """Run a copy drag of one or more files on a fresh STA thread. Returns the drop effect, or 0 when cancelled."""
     if sys.platform != "win32":
         raise OSError("file drag is only available on Windows")
+    items = _normalize_paths(paths)
     with _drag_lock:
         slot: queue.Queue = queue.Queue(1)
 
@@ -524,7 +537,7 @@ def drag_file(path: Path) -> int:
             ole32.OleUninitialize.restype = None
             hr = ole32.OleInitialize(None)
             try:
-                slot.put(_drag_now(path))
+                slot.put(_drag_now(items))
             except BaseException as exc:
                 slot.put(exc)
             finally:
@@ -538,3 +551,8 @@ def drag_file(path: Path) -> int:
         if isinstance(result, BaseException):
             raise result
         return result
+
+
+def drag_file(path: Path) -> int:
+    """Run a copy drag of this file on a fresh STA thread. Returns the drop effect, or 0 when cancelled."""
+    return drag_files([path])

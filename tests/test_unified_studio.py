@@ -379,20 +379,18 @@ def test_headless_browser_switches_tabs_and_hands_off_samples(tmp_path: Path) ->
             " && document.querySelectorAll('#hits .hit').length >= 5)()"
         )
 
-        # 2) Switch to Resample tab with no Browse sample selected -> duplicate browser is hidden, clean empty state shown
+        # 2) Switch to Resample tab with no Browse sample selected -> standalone chrome removed, clean empty state shown
         page.eval("document.querySelector('#studio-tabs [data-tab=\"resample\"]').click()")
         assert page.wait(
             "(() => {"
             " const f = document.querySelector('#frame-resample');"
             " const doc = f && f.contentDocument;"
             " if (!doc) return false;"
-            " const hdr = doc.querySelector('header.top');"
-            " const lib = doc.querySelector('#library');"
             " const empty = doc.querySelector('#embed-empty');"
-            " if (!hdr || !lib || !empty) return false;"
-            " return getComputedStyle(hdr).display === 'none'"
-            "  && getComputedStyle(lib).display === 'none'"
-            "  && getComputedStyle(empty).display !== 'none';"
+            " return !doc.querySelector('header.top')"
+            "  && !doc.querySelector('#library')"
+            "  && !doc.querySelector('#options')"
+            "  && Boolean(empty) && getComputedStyle(empty).display !== 'none';"
             "})()",
             seconds=15.0,
         )
@@ -419,19 +417,17 @@ def test_headless_browser_switches_tabs_and_hands_off_samples(tmp_path: Path) ->
             seconds=15.0,
         )
 
-        # 4) Switch to Reroll tab -> iframe boots, reads Hoarder catalog, populates slots
+        # 4) Switch to Reroll tab -> iframe boots, reads Hoarder catalog, populates slots (no standalone chrome)
         page.eval("document.querySelector('#studio-tabs [data-tab=\"reroll\"]').click()")
         assert page.wait(
             "(() => {"
             " const f = document.querySelector('#frame-reroll');"
             " const doc = f && f.contentDocument;"
             " if (!doc) return false;"
-            " const hdr = doc.querySelector('header.topbar');"
-            " if (!hdr) return false;"
-            " const topHidden = getComputedStyle(hdr).display === 'none';"
+            " const noStandalone = !doc.querySelector('header.topbar') && !doc.querySelector('#options-panel') && !doc.querySelector('#btn-options');"
             " const slots = doc.querySelectorAll('#slot-list .slot');"
             " const status = doc.querySelector('#status')?.textContent || '';"
-            " return topHidden && slots.length >= 1 && status.includes('Rerolled');"
+            " return noStandalone && slots.length >= 1 && status.includes('Rerolled');"
             "})()",
             seconds=15.0,
         )
@@ -461,4 +457,122 @@ def test_headless_browser_switches_tabs_and_hands_off_samples(tmp_path: Path) ->
             page.close()
         server.should_exit = True
         thread.join(timeout=5)
+
+
+def test_reroll_templates_and_crate_variations(tmp_path: Path) -> None:
+    app = create_app(db_path=tmp_path / "library.db", roots=[], scan_on_start=False, link_port=None)
+    with TestClient(app) as client:
+        tpl_resp = client.get("/api/reroll/templates")
+        assert tpl_resp.status_code == 200
+        tpls = tpl_resp.json()["templates"]
+        ids = {t["id"] for t in tpls}
+        assert {"techno", "psytrance", "house", "dnb", "minimal", "trance"}.issubset(ids)
+
+        var_resp = client.post(
+            "/api/reroll/variations/generate",
+            json={
+                "slots": {
+                    "kick": {"type": "kick", "role": "kick", "kind": "sample", "name": "kick.wav", "path": "kick.wav", "empty": False},
+                    "bass": {"type": "bass", "role": "bass", "kind": "serum", "name": "psy.SerumPreset", "path": "psy.SerumPreset", "empty": False},
+                    "hats": {"type": "hats", "role": "hats", "kind": "sample", "name": "hat.wav", "path": "hat.wav", "empty": False},
+                },
+                "track_order": ["kick", "bass", "hats"],
+                "template": "psytrance",
+                "key": "F# minor",
+                "bpm": 144,
+                "bars": 4,
+                "count": 16,
+                "lead_mode": "simple",
+                "seed": 7,
+            },
+        )
+        assert var_resp.status_code == 200
+        body = var_resp.json()
+        assert body["ok"] is True
+        assert body["count"] == 16
+        assert body["bars"] == 4
+        v0 = body["variations"][0]
+        assert set(v0["slots"].keys()) == {"kick", "bass", "hats"}
+        assert len(v0["slots"]["bass"]["midi"]["grid"]) == 64
+        assert len(v0["slots"]["kick"]["pattern"]) == 16
+
+
+def test_reroll_export_pattern_and_multi_file_drag(tmp_path: Path, monkeypatch) -> None:
+    import sys
+    from hoarder.dragdrop import hdrop_bytes
+
+    kick = tmp_path / "kick.wav"
+    hat = tmp_path / "hat.wav"
+    _write_tone_wav(kick, [(70.0, 0.25)])
+    _write_tone_wav(hat, [(4000.0, 0.12)])
+
+    if sys.platform == "win32":
+        import ctypes
+        from hoarder.dragdrop import _alloc_hdrop, paths_from_hdrop
+
+        raw = hdrop_bytes([kick, hat])
+        assert str(kick.resolve()).encode("utf-16-le") in raw
+        assert str(hat.resolve()).encode("utf-16-le") in raw
+        handle = _alloc_hdrop([kick, hat])
+        try:
+            decoded = paths_from_hdrop(handle)
+        finally:
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.GlobalFree.argtypes = [ctypes.c_void_p]
+            k32.GlobalFree(handle)
+        assert decoded == [str(kick.resolve()), str(hat.resolve())]
+
+    dragged: list[list[Path]] = []
+    monkeypatch.setattr("hoarder.reroll.router.drag_files", lambda paths: (dragged.append(list(paths)), 1)[1])
+    monkeypatch.setattr("hoarder.reroll.export_loop.ableton_user_library_samples", lambda: tmp_path / "ableton_user_lib")
+
+    app = create_app(db_path=tmp_path / "library.db", roots=[], scan_on_start=False, link_port=None)
+    with TestClient(app) as client:
+        exp = client.post(
+            "/api/reroll/export",
+            json={
+                "name": "psy-test",
+                "bpm": 144,
+                "key": "F# minor",
+                "style": "Psytrance",
+                "bars": 4,
+                "tracks": [
+                    {
+                        "id": "kick",
+                        "type": "kick",
+                        "path": str(kick),
+                        "name": "kick.wav",
+                        "pattern": [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0],
+                    },
+                    {
+                        "id": "hats",
+                        "type": "hats",
+                        "path": str(hat),
+                        "name": "hat.wav",
+                        "pattern": [0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0],
+                    },
+                ],
+            },
+        )
+        assert exp.status_code == 200
+        body = exp.json()
+        assert body["ok"] is True
+        assert body["errors"] == []
+        audio_files = [f for f in body["files"] if f["role"] == "audio"]
+        assert len(audio_files) == 2
+        assert all(f["kind"] == "sample_loop" for f in audio_files)
+
+        if sys.platform == "win32":
+            drag_resp = client.post(
+                "/api/reroll/export/drag",
+                json={"paths": [f["abs_path"] for f in audio_files]},
+            )
+            assert drag_resp.status_code == 200
+            dbody = drag_resp.json()
+            assert dbody["ok"] is True
+            assert dbody["count"] == 2
+            assert dbody["effect"] == 1
+            assert len(dragged) == 1 and len(dragged[0]) == 2
+
+
 
