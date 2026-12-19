@@ -252,3 +252,64 @@ def test_resample_uploaded_session_prunes_when_expired(tmp_path: Path, monkeypat
         assert expired.status_code == 404
         assert sid not in reg
         assert not up_dir.exists()
+
+
+def test_batch_bundle_add_and_batch_tag_endpoints(tmp_path: Path) -> None:
+    lib = tmp_path / "library"
+    _write_wav(lib / "Techno" / "Kicks" / "Kick_01.wav")
+    _write_wav(lib / "Techno" / "Hats" / "Hat_01.wav")
+    _write_wav(lib / "Techno" / "Pads" / "Pad_01.wav")
+
+    db_path = tmp_path / "library.db"
+    roots = (Root("curated", "Samples", lib),)
+    _run(db_path, roots)
+    conn = connect(db_path)
+    try:
+        ids = [int(r["id"]) for r in conn.execute("SELECT id FROM samples ORDER BY name").fetchall()]
+    finally:
+        conn.close()
+    assert len(ids) == 3
+
+    app = create_app(db_path, roots, scan_on_start=False)
+    with TestClient(app) as client:
+        crate = client.post("/api/crates", json={"name": "Batch Pack"}).json()
+        cid = int(crate["id"])
+
+        # Batch add all 3 samples, then re-adding reports 0 new
+        r1 = client.post(f"/api/crates/{cid}/items/batch", json={"sample_ids": ids})
+        assert r1.status_code == 200
+        assert r1.json() == {"ok": True, "added": 3}
+
+        r2 = client.post(f"/api/crates/{cid}/items/batch", json={"sample_ids": ids})
+        assert r2.status_code == 200
+        assert r2.json() == {"ok": True, "added": 0}
+
+        assert client.post("/api/crates/999999/items/batch", json={"sample_ids": ids}).status_code == 404
+
+        # Bulk add role/genre tags across all 3 samples while preserving existing roles
+        t_add = client.post(
+            "/api/samples/batch-tags",
+            json={"sample_ids": ids, "add_roles": ["loop"], "add_genres": ["trance"]},
+        )
+        assert t_add.status_code == 200
+        assert t_add.json()["count"] == 3
+        for sid in ids:
+            entry = t_add.json()["updated"][str(sid)]
+            assert "loop" in entry["roles"]
+            assert "trance" in entry["genres"]
+
+        # Bulk remove role/genre tags
+        t_rem = client.post(
+            "/api/samples/batch-tags",
+            json={"sample_ids": ids, "remove_roles": ["loop"], "remove_genres": ["trance"]},
+        )
+        assert t_rem.status_code == 200
+        for sid in ids:
+            entry = t_rem.json()["updated"][str(sid)]
+            assert "loop" not in entry["roles"]
+            assert "trance" not in entry["genres"]
+
+        # Reject empty sample_ids and unknown tag
+        assert client.post("/api/samples/batch-tags", json={"sample_ids": []}).status_code == 400
+        assert client.post("/api/samples/batch-tags", json={"sample_ids": ids, "add_roles": ["bogus"]}).status_code == 400
+

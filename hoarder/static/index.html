@@ -16,8 +16,8 @@
       }
     } catch (err) {}
   </script>
-  <link rel="stylesheet" href="/static/themes.css?v=1" />
-  <link rel="stylesheet" href="/static/styles.css?v=62" />
+  <link rel="stylesheet" href="/static/themes.css?v=2" />
+  <link rel="stylesheet" href="/static/styles.css?v=63" />
 </head>
 <body>
   <div class="app">
@@ -140,7 +140,7 @@
       <div class="filter-row">
         <label class="field grow">
           <span>Search</span>
-          <input id="q" type="search" placeholder="name or folder" autocomplete="off" />
+          <input id="q" type="search" placeholder="Search samples, packs, folders… (/)" autocomplete="off" />
         </label>
         <div class="menu genre-menu">
           <span>Genre</span>
@@ -153,6 +153,7 @@
           <button type="button" data-kind="preset" aria-pressed="false">Presets</button>
         </div>
         <button type="button" class="btn ghost fav-filter" id="fav-filter" aria-pressed="false" aria-label="Show only favorites" title="Show only favorites"><span class="fav-star" aria-hidden="true">★</span></button>
+        <button type="button" class="btn ghost clear-filters-btn" id="clear-filters" title="Reset search and all active filters" disabled>Clear filters</button>
         <button type="button" class="btn ghost crate-btn" id="crate-btn" aria-pressed="true" title="Toggle bundle sidebar">Bundle</button>
       </div>
       <div class="tag-row">
@@ -190,9 +191,18 @@
         <div class="results-bar" id="results-bar">
           <span id="result-count">—</span>
           <span class="dim" id="scan-note"></span>
+          <span class="shortcut-hints" aria-label="Keyboard shortcuts"><kbd>Space</kbd> play · <kbd>↑</kbd><kbd>↓</kbd> nav · <kbd>/</kbd> search · <kbd>F</kbd> fav · <kbd>R</kbd> random · <kbd>Shift</kbd>+click select</span>
+        </div>
+        <div class="batch-bar" id="batch-bar" hidden>
+          <strong class="batch-count" id="batch-count">0 selected</strong>
+          <button type="button" class="btn primary batch-btn" id="batch-add-bundle">+ Add to bundle</button>
+          <button type="button" class="btn ghost batch-btn" id="batch-tag-btn">Tag selected…</button>
+          <button type="button" class="btn ghost batch-btn" id="batch-select-all">Select page</button>
+          <button type="button" class="btn ghost batch-btn" id="batch-clear">Clear</button>
         </div>
         <ul id="hits" class="hits">
           <li class="hit-head" id="hit-head">
+            <input type="checkbox" id="hit-select-all" class="hit-check" aria-label="Select all samples on page" title="Select all samples on page" />
             <span></span>
             <span></span>
             <button type="button" class="col-sort" data-sort="name">File name<span class="arrow" aria-hidden="true"></span></button>
@@ -306,6 +316,29 @@
       <div id="tag-editor-genres"></div>
     </div>
   </div>
+  <div id="batch-tag-editor" class="tag-editor batch-tag-editor" hidden>
+    <div class="batch-tag-head">
+      <strong id="batch-tag-title">Bulk tag</strong>
+      <select id="batch-tag-mode" aria-label="Bulk tag action">
+        <option value="add">Add tags</option>
+        <option value="remove">Remove tags</option>
+      </select>
+    </div>
+    <div class="batch-tag-cols">
+      <div class="tag-editor-col">
+        <span>Sample</span>
+        <div id="batch-tag-roles"></div>
+      </div>
+      <div class="tag-editor-col">
+        <span>Genre</span>
+        <div id="batch-tag-genres"></div>
+      </div>
+    </div>
+    <div class="batch-tag-actions">
+      <button type="button" class="btn ghost" id="batch-tag-cancel">Cancel</button>
+      <button type="button" class="btn primary" id="batch-tag-apply">Apply</button>
+    </div>
+  </div>
   <div id="file-menu" class="file-menu" hidden>
     <button type="button" id="open-explorer">Open in Explorer</button>
     <button type="button" id="copy-modified">Copy modified</button>
@@ -369,6 +402,6 @@
     </div>
   </div>
   <div id="drag-ghost" class="drag-ghost" hidden></div>
-  <script src="/static/app.js?v=69"></script>
+  <script type="module" src="/static/app.js?v=70"></script>
 </body>
 </html>

@@ -23,8 +23,10 @@ from hoarder.cache_cleanup import cleanup_all_caches, prune_link_temp_wavs
 from hoarder.clipboard import copy_file
 from hoarder.db import (
     EXCLUDED_CLAUSE,
+    add_many_to_crate,
     add_to_crate,
     backfill_roles,
+    batch_update_sample_tags,
     catalog_folder_samples,
     catalog_tree,
     connect,
@@ -653,6 +655,28 @@ def create_app(
             raise HTTPException(404, "sample not in the catalog")
         return saved
 
+    @app.post("/api/samples/batch-tags")
+    def sample_batch_tags(request: Request, body: SampleBatchTags) -> dict:
+        add_roles = _known_tags(body.add_roles, ROLE_SET)
+        remove_roles = _known_tags(body.remove_roles, ROLE_SET)
+        add_genres = _known_tags(body.add_genres, GENRE_SET)
+        remove_genres = _known_tags(body.remove_genres, GENRE_SET)
+        if not body.sample_ids:
+            raise HTTPException(400, "sample_ids cannot be empty")
+        conn = connect(request.app.state.db_path)
+        try:
+            updated = batch_update_sample_tags(
+                conn,
+                body.sample_ids,
+                add_roles=add_roles,
+                remove_roles=remove_roles,
+                add_genres=add_genres,
+                remove_genres=remove_genres,
+            )
+        finally:
+            conn.close()
+        return {"ok": True, "count": len(updated), "updated": {str(k): v for k, v in updated.items()}}
+
     @app.post("/api/samples/{sample_id}/favorite")
     def sample_favorite(sample_id: int, request: Request, body: SampleFavorite) -> dict:
         conn = connect(request.app.state.db_path)
@@ -800,6 +824,17 @@ def create_app(
         if not ok:
             raise HTTPException(404, "crate or sample not found")
         return {"ok": True}
+
+    @app.post("/api/crates/{crate_id}/items/batch")
+    def api_crate_add_batch(crate_id: int, body: CrateItemsBatchAdd) -> dict:
+        conn = connect(database)
+        try:
+            added = add_many_to_crate(conn, crate_id, body.sample_ids)
+        finally:
+            conn.close()
+        if added is None:
+            raise HTTPException(404, "crate not found")
+        return {"ok": True, "added": added}
 
     @app.delete("/api/crates/{crate_id}/items/{sample_id}")
     def api_crate_remove(crate_id: int, sample_id: int) -> dict:
@@ -994,6 +1029,14 @@ class SampleTags(BaseModel):
     genres: list[str] = []
 
 
+class SampleBatchTags(BaseModel):
+    sample_ids: list[int] = Field(default_factory=list)
+    add_roles: list[str] = Field(default_factory=list)
+    remove_roles: list[str] = Field(default_factory=list)
+    add_genres: list[str] = Field(default_factory=list)
+    remove_genres: list[str] = Field(default_factory=list)
+
+
 class SampleFavorite(BaseModel):
     favorite: bool
 
@@ -1012,6 +1055,10 @@ class CrateDuplicate(BaseModel):
 
 class CrateItemAdd(BaseModel):
     sample_id: int
+
+
+class CrateItemsBatchAdd(BaseModel):
+    sample_ids: list[int] = Field(default_factory=list)
 
 
 class FolderExclude(BaseModel):

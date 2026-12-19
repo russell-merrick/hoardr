@@ -419,6 +419,65 @@ def _overlay(guessed: list[str], wanted: list[str], encode) -> tuple[str, str]:
     return encode(want - guess), encode(guess - want)
 
 
+def batch_update_sample_tags(
+    conn: sqlite3.Connection,
+    sample_ids: list[int],
+    *,
+    add_roles: list[str] | None = None,
+    remove_roles: list[str] | None = None,
+    add_genres: list[str] | None = None,
+    remove_genres: list[str] | None = None,
+) -> dict[int, dict[str, list[str]]]:
+    """Apply incremental role/genre additions and removals across multiple samples."""
+    r_add = set(add_roles or ())
+    r_rem = set(remove_roles or ()) - r_add
+    g_add = set(add_genres or ())
+    g_rem = set(remove_genres or ()) - g_add
+
+    updated: dict[int, dict[str, list[str]]] = {}
+    unique_ids = list(dict.fromkeys(int(sid) for sid in sample_ids))
+    if not unique_ids:
+        return updated
+
+    for sid in unique_ids:
+        row = get_sample(conn, sid)
+        if row is None:
+            continue
+        cur_roles = set(
+            visible_ids(
+                row["roles"] or "",
+                row["role_add"] or "",
+                row["role_remove"] or "",
+                decode_roles,
+                ROLE_ORDER,
+            )
+        )
+        cur_genres = set(
+            visible_ids(
+                row["genres"] or "",
+                row["genre_add"] or "",
+                row["genre_remove"] or "",
+                decode_genres,
+                GENRE_ORDER,
+            )
+        )
+        next_roles = [r for r in ROLE_ORDER if r in ((cur_roles | r_add) - r_rem)]
+        next_genres = [g for g in GENRE_ORDER if g in ((cur_genres | g_add) - g_rem)]
+        role_add, role_remove = _overlay(decode_roles(row["roles"]), next_roles, encode_roles)
+        genre_add, genre_remove = _overlay(decode_genres(row["genres"]), next_genres, encode_genres)
+        conn.execute(
+            """
+            UPDATE samples
+            SET role_add = ?, role_remove = ?, genre_add = ?, genre_remove = ?
+            WHERE id = ?
+            """,
+            (role_add, role_remove, genre_add, genre_remove, sid),
+        )
+        updated[sid] = {"roles": next_roles, "genres": next_genres}
+    conn.commit()
+    return updated
+
+
 def set_sample_favorite(
     conn: sqlite3.Connection,
     sample_id: int,
@@ -1326,6 +1385,28 @@ def add_to_crate(conn: sqlite3.Connection, crate_id: int, sample_id: int) -> boo
     )
     conn.commit()
     return True
+
+
+def add_many_to_crate(conn: sqlite3.Connection, crate_id: int, sample_ids: list[int]) -> int | None:
+    """Add multiple samples to a Bundle in one transaction. Returns count added, or None if crate missing."""
+    crate = conn.execute("SELECT id FROM crates WHERE id = ?", (int(crate_id),)).fetchone()
+    if crate is None:
+        return None
+    unique_ids = list(dict.fromkeys(int(sid) for sid in sample_ids))
+    if not unique_ids:
+        return 0
+    added = 0
+    for sid in unique_ids:
+        if conn.execute("SELECT 1 FROM samples WHERE id = ?", (sid,)).fetchone() is None:
+            continue
+        cur = conn.execute(
+            "INSERT OR IGNORE INTO crate_items (crate_id, sample_id) VALUES (?, ?)",
+            (int(crate_id), sid),
+        )
+        if cur.rowcount > 0:
+            added += 1
+    conn.commit()
+    return added
 
 
 def remove_from_crate(conn: sqlite3.Connection, crate_id: int, sample_id: int) -> bool:
