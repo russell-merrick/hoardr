@@ -47,7 +47,7 @@ def _write_wav(path: Path, samples: np.ndarray, *, sr: int = 22050) -> None:
 def _sine_sequence(notes_hz: list[tuple[float, float]], *, sr: int = 22050, amp: float = 0.6) -> np.ndarray:
     chunks: list[np.ndarray] = []
     for hz, dur in notes_hz:
-        n = max(1, int(round(sr * dur)))
+        n = max(1, round(sr * dur))
         t = np.arange(n, dtype=np.float32) / float(sr)
         if hz <= 0:
             chunks.append(np.zeros(n, dtype=np.float32))
@@ -62,7 +62,7 @@ def _sine_sequence(notes_hz: list[tuple[float, float]], *, sr: int = 22050, amp:
 
 
 def _chord_signal(freqs: list[float], dur_sec: float = 2.0, *, sr: int = 22050) -> np.ndarray:
-    n = int(round(sr * dur_sec))
+    n = round(sr * dur_sec)
     t = np.arange(n, dtype=np.float32) / float(sr)
     sig = np.zeros(n, dtype=np.float32)
     for hz in freqs:
@@ -71,9 +71,9 @@ def _chord_signal(freqs: list[float], dur_sec: float = 2.0, *, sr: int = 22050) 
 
 
 def _pulse_train(bpm: float, dur_sec: float = 6.0, *, sr: int = 22050) -> np.ndarray:
-    n = int(round(sr * dur_sec))
+    n = round(sr * dur_sec)
     sig = np.zeros(n, dtype=np.float32)
-    step = int(round(sr * 60.0 / bpm))
+    step = round(sr * 60.0 / bpm)
     burst_len = min(int(sr * 0.045), step // 2)
     t = np.arange(burst_len, dtype=np.float32) / float(sr)
     burst = (0.85 * np.sin(2.0 * math.pi * 110.0 * t) * np.exp(-t * 55.0)).astype(np.float32)

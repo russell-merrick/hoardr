@@ -143,9 +143,8 @@ def prune_resample_sessions(
                 upload_dir = entry.get("upload_dir")
                 if upload_dir:
                     up = Path(upload_dir)
-                    if _is_within(up, root) and up.resolve() != root.resolve():
-                        if _safe_rmtree(up):
-                            removed_dirs += 1
+                    if _is_within(up, root) and up.resolve() != root.resolve() and _safe_rmtree(up):
+                        removed_dirs += 1
             else:
                 kept += 1
                 upload_dir = entry.get("upload_dir")

@@ -80,7 +80,7 @@ def smoke_test(exe: Path, *, timeout: float = 30.0, require_ffmpeg: bool = True)
                     if code == 200:
                         status_payload = json.loads(raw.decode("utf-8"))
                         break
-                except Exception as exc:
+                except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
                     last_err = str(exc)
                     time.sleep(0.25)
 
