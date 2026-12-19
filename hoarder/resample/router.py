@@ -31,8 +31,6 @@ from hoarder.genres import GENRE_ORDER
 from hoarder.genres import decode as decode_genres
 from hoarder.keys import short_key_label
 from hoarder.link import LinkDown
-from hoarder.resample.analyze import analyzer_backend
-from hoarder.resample.cache import analyze_cached
 from hoarder.roles import ROLE_ORDER
 from hoarder.roles import decode as decode_roles
 from hoarder.roots import AUDIO_EXT, PRESET_EXT, default_bounces_dir, is_under_root, preview_path_for
@@ -82,6 +80,9 @@ def _open_session(
     known_key: str = "",
     known_bpm: float | None = None,
 ) -> dict[str, Any]:
+    from hoarder.resample.analyze import analyzer_backend
+    from hoarder.resample.cache import analyze_cached
+
     try:
         analysis, notes = analyze_cached(
             path,
@@ -151,6 +152,8 @@ def create_resample_router() -> APIRouter:
 
     @router.get("/health")
     def health() -> dict[str, Any]:
+        from hoarder.resample.analyze import analyzer_backend
+
         return {
             "ok": True,
             "analyzer": analyzer_backend(),

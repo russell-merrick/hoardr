@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>hoardr</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <style>
+    :root {
+      --bg: #0c0d10;
+      --text: #e8eaef;
+      --dim: #8b93a7;
+      --accent: #6ee7b7;
+      --track: #1a1d26;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      background-image:
+        radial-gradient(ellipse 75% 45% at 50% -15%, rgba(110, 231, 183, 0.08), transparent),
+        radial-gradient(ellipse 40% 30% at 95% 0%, rgba(245, 166, 66, 0.05), transparent);
+    }
+    .splash {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      text-align: center;
+      animation: fadein 180ms ease-out;
+    }
+    .logo {
+      width: 72px;
+      height: 72px;
+      border-radius: 16px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    }
+    h1 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    .bar {
+      width: 160px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--track);
+      overflow: hidden;
+      position: relative;
+    }
+    .bar::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 45%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #f07167, #f5a642, #6ee7b7);
+      animation: slide 1.15s ease-in-out infinite;
+    }
+    .status {
+      margin: 0;
+      font-size: 12px;
+      color: var(--dim);
+      min-height: 1.4em;
+    }
+    @keyframes slide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(240%); }
+    }
+    @keyframes fadein {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <main class="splash">
+    <img class="logo" src="favicon.png" alt="hoardr" width="72" height="72" />
+    <h1>hoardr</h1>
+    <div class="bar" aria-hidden="true"></div>
+    <p class="status" id="status">Dusting off the sample hoard…</p>
+  </main>
+  <script>
+    (function () {
+      var QUIPS = [
+        "Digging through 47,000 kicks you'll never use…",
+        "Dusting off the sample hoard…",
+        "Finding that one snare from 2019…",
+        "Definitely not downloading another sample pack…",
+        "Organizing the chaos…",
+        "Sorting kicks by vibe…",
+        "Warming up the virtual tubes…",
+        "Waking up Serum…",
+        "Tuning the 808s…",
+        "Untangling imaginary patch cables…",
+        "Checking if the kick is in key…",
+        "Applying gratuitous OTT…",
+        "Cracking open the crates…",
+        "Rummaging through the bins…",
+        "Spinning up the crates…",
+        "Preheating the sub…"
+      ];
+      var SLOW_QUIPS = [
+        "Still waking up the audio engine…",
+        "Convincing Serum to get out of bed…",
+        "Counting every last hi-hat…"
+      ];
+      var params = new URLSearchParams(window.location.search);
+      var port = params.get("port") || "8770";
+      var target = "http://127.0.0.1:" + encodeURIComponent(port);
+      var statusEl = document.getElementById("status");
+      var started = Date.now();
+      var done = false;
+      var shownSlow = false;
+
+      // Pick a fresh quip each launch (avoiding repeating the exact previous one when storage works)
+      var idx = Math.floor(Math.random() * QUIPS.length);
+      try {
+        var prev = Number(localStorage.getItem("hoardr-splash-idx"));
+        if (Number.isInteger(prev) && QUIPS.length > 1 && idx === prev) {
+          idx = (idx + 1 + Math.floor(Math.random() * (QUIPS.length - 1))) % QUIPS.length;
+        }
+        localStorage.setItem("hoardr-splash-idx", String(idx));
+      } catch (_) {}
+      statusEl.textContent = QUIPS[idx];
+
+      function poll() {
+        if (done) return;
+        fetch(target + "/api/status", { mode: "no-cors", cache: "no-store" })
+          .then(function () {
+            if (done) return;
+            done = true;
+            statusEl.textContent = "Opening the hoard…";
+            window.location.replace(target);
+          })
+          .catch(function () {
+            var elapsed = (Date.now() - started) / 1000;
+            if (elapsed > 25) {
+              statusEl.textContent = "Still waiting for Hoardr on port " + port + "…";
+            } else if (elapsed > 5 && !shownSlow) {
+              shownSlow = true;
+              statusEl.textContent = SLOW_QUIPS[Math.floor(Math.random() * SLOW_QUIPS.length)];
+            }
+            setTimeout(poll, 120);
+          });
+      }
+
+      poll();
+    })();
+  </script>
+</body>
+</html>

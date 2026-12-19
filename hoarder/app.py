@@ -54,8 +54,8 @@ from hoarder.reroll.router import create_reroll_router
 from hoarder.roles import ROLE_ORDER
 from hoarder.roles import ROLE_SET
 from hoarder.roles import decode as decode_roles
-from hoarder.desktop import pick_folder_dialog
-from hoarder.paths import default_db_path, default_roots_file, static_dir
+from hoarder.desktop import capture_native_window_state, pick_folder_dialog, save_window_state
+from hoarder.paths import default_db_path, default_roots_file, is_frozen, static_dir
 from hoarder.stretch import browser_wav, match_sample
 from hoarder.roots import (
     PRESET_EXT,
@@ -111,6 +111,25 @@ MIME = {
 }
 
 
+def _source_code_mtime() -> float:
+    """Latest mtime across hoarder/*.py when running from source, so launchers detect stale servers."""
+    if is_frozen():
+        return 0.0
+    pkg_dir = Path(__file__).resolve().parent
+    latest = 0.0
+    try:
+        for py in pkg_dir.rglob("*.py"):
+            try:
+                mt = py.stat().st_mtime
+                if mt > latest:
+                    latest = mt
+            except OSError:
+                continue
+    except OSError:
+        return 0.0
+    return latest
+
+
 def create_app(
     db_path: Path | None = None,
     roots: tuple[Root, ...] | list[Root] | None = None,
@@ -144,6 +163,7 @@ def create_app(
     app.state.db_path = database
     app.state.roots_file = configured_roots_file
     app.state.roots = library_roots
+    app.state.code_mtime = _source_code_mtime()
 
     @app.get("/")
     def index() -> FileResponse:
@@ -177,6 +197,8 @@ def create_app(
             conn.close()
         return {
             "version": __version__,
+            "pid": os.getpid(),
+            "code_mtime": app.state.code_mtime,
             "scanning": scanning,
             "seen": seen,
             "updated": updated,
@@ -206,6 +228,25 @@ def create_app(
     @app.post("/api/telemetry")
     def api_telemetry_set(body: dict) -> dict:
         return telemetry.set_enabled(bool(body.get("enabled", True)))
+
+    @app.post("/api/window-state")
+    async def api_window_state_set(request: Request) -> dict:
+        import json as _json
+
+        raw = await request.body()
+        try:
+            payload = _json.loads(raw.decode("utf-8")) if raw else {}
+        except Exception:
+            payload = {}
+        if not isinstance(payload, dict):
+            payload = {}
+        # Prefer exact Win32 GetWindowPlacement (maximized flag + normal rect) when available,
+        # while keeping JS fullscreen detection for F11 / DOM fullscreen.
+        if not payload.get("fullscreen"):
+            native = capture_native_window_state()
+            if native:
+                payload = {**payload, **native}
+        return {"ok": True, "state": save_window_state(payload)}
 
     @app.get("/api/update/check")
     async def api_update_check(force: bool = False) -> dict:

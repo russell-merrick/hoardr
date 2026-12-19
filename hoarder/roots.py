@@ -127,7 +127,11 @@ def load_studio_roots(path: Path | None = None, db_path: Path | None = None) -> 
         serum_candidates.append((rid, label, folder))
 
     for rid, label, folder in serum_candidates:
-        if rid in seen_ids or not folder.is_dir() or _covered(folder):
+        try:
+            exists = folder.is_dir()
+        except OSError:
+            exists = False
+        if rid in seen_ids or not exists or _covered(folder):
             continue
         base.append(Root(rid, label, folder))
         seen_ids.add(rid)

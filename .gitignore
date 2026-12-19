@@ -1,5 +1,6 @@
 library.db
 roots.json
+telemetry.json
 library.db-wal
 library.db-shm
 bounces/

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import sys
-import threading
 
 from hoarder import __version__, telemetry
 from hoarder.desktop import (
@@ -12,6 +11,7 @@ from hoarder.desktop import (
     ensure_stdio,
     is_server_alive,
     open_app_window,
+    splash_url,
     sync_bundled_plugins_macos,
 )
 from hoarder.paths import is_frozen
@@ -60,8 +60,13 @@ def main(argv: list[str] | None = None) -> int:
 
     # Single-instance reuse: if Hoarder is already running on this port, open/focus the window and exit.
     if should_open and is_server_alive(args.port):
-        open_app_window(url)
+        open_app_window(url, wait_for_window=True)
         return 0
+
+    # Open the app window immediately on the local splash page so Edge/Chrome boots
+    # in parallel with FastAPI/uvicorn imports instead of waiting sequentially.
+    if should_open:
+        open_app_window(splash_url(args.port))
 
     import uvicorn
     from hoarder.app import app
@@ -70,9 +75,6 @@ def main(argv: list[str] | None = None) -> int:
 
     if sys.stdout is not None:
         print(f"Hoardr {__version__} at {url}", flush=True)
-
-    if should_open:
-        threading.Timer(0.8, lambda: open_app_window(url)).start()
 
     use_colors = bool(sys.stdout is not None and hasattr(sys.stdout, "isatty") and sys.stdout.isatty())
     uvicorn.run(app, host="127.0.0.1", port=args.port, reload=False, log_level="info", use_colors=use_colors)

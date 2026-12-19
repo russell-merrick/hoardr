@@ -254,3 +254,67 @@ def test_telemetry_config_and_api(monkeypatch, tmp_path: Path) -> None:
 
     tel.track("hoardr_launch", frozen=True)
     assert len(sent) == 1
+
+
+def test_window_state_persistence_and_args(tmp_path: Path, monkeypatch) -> None:
+    import json
+    from hoarder.desktop import load_window_state, save_window_state, saved_window_args
+
+    profile = tmp_path / "profile"
+    state_file = tmp_path / "window-state.json"
+
+    # First launch -> default size
+    assert saved_window_args(profile, state_file) == ["--window-size=1280,800"]
+
+    # Fallback to Chromium Preferences maximized flag when window-state.json doesn't exist yet
+    prefs = profile / "Default" / "Preferences"
+    prefs.parent.mkdir(parents=True, exist_ok=True)
+    prefs.write_text(
+        json.dumps({"browser": {"app_window_placement": {"127.0.0.1_8770": {"maximized": True}}}}),
+        encoding="utf-8",
+    )
+    assert saved_window_args(profile, state_file) == ["--start-maximized"]
+
+    # Explicit window-state.json takes priority: fullscreen, maximized, custom bounds, and win32_rect
+    save_window_state({"fullscreen": True, "maximized": False, "width": 1920, "height": 1080}, state_file)
+    assert saved_window_args(profile, state_file) == ["--start-fullscreen"]
+
+    save_window_state(
+        {
+            "fullscreen": False,
+            "maximized": True,
+            "width": 1920,
+            "height": 1040,
+            "win32_rect": {"left": 100, "top": 60, "right": 1380, "bottom": 860},
+        },
+        state_file,
+    )
+    assert saved_window_args(profile, state_file) == ["--start-maximized"]
+    loaded = load_window_state(state_file)
+    assert loaded is not None and loaded["win32_rect"] == {"left": 100, "top": 60, "right": 1380, "bottom": 860}
+
+    save_window_state({"fullscreen": False, "maximized": False, "width": 1440, "height": 900, "left": 80, "top": 40}, state_file)
+    assert saved_window_args(profile, state_file) == ["--window-size=1440,900", "--window-position=80,40"]
+
+    # API exposes pid + code_mtime in /api/status and persists /api/window-state
+    monkeypatch.setattr("hoarder.desktop.window_state_path", lambda: state_file)
+    monkeypatch.setattr("hoarder.app.capture_native_window_state", lambda: {"maximized": True, "win32_rect": {"left": 50, "top": 50, "right": 1330, "bottom": 850}})
+    app = create_app(
+        db_path=tmp_path / "library.db",
+        roots=[],
+        roots_file=tmp_path / "roots.json",
+        scan_on_start=False,
+    )
+    with TestClient(app) as client:
+        st = client.get("/api/status")
+        assert st.status_code == 200
+        st_body = st.json()
+        assert isinstance(st_body.get("pid"), int) and st_body["pid"] > 0
+        assert isinstance(st_body.get("code_mtime"), (int, float)) and st_body["code_mtime"] > 0
+
+        res = client.post("/api/window-state", json={"fullscreen": False, "maximized": False, "width": 1280, "height": 800})
+        assert res.status_code == 200
+        saved = res.json()["state"]
+        assert saved["maximized"] is True
+        assert saved["win32_rect"] == {"left": 50, "top": 50, "right": 1330, "bottom": 850}
+

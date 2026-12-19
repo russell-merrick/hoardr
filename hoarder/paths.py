@@ -109,6 +109,11 @@ def browser_profile_dir() -> Path:
     return user_data_root() / "browser-profile"
 
 
+def window_state_path() -> Path:
+    """Persisted app window geometry (size, position, maximized, fullscreen)."""
+    return user_data_root() / "window-state.json"
+
+
 def log_file_path() -> Path:
     if sys.platform == "darwin":
         folder = Path.home() / "Library" / "Logs" / "Hoardr"
