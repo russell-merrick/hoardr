@@ -21,7 +21,7 @@ from hoarder.roots import Root
 from hoarder.scan import _run
 
 HOARDER = Path(__file__).resolve().parent.parent
-STANDIN = HOARDER.parent / "hoarder-link" / "standin.py"
+STANDIN = HOARDER / "plugins" / "hoarder-link" / "standin.py"
 
 
 def _wav(path: Path, seconds: float = 1.0) -> None:

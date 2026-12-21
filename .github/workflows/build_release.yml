@@ -45,10 +45,15 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install ffmpeg-full dylibbundler
 
+      - name: Build Hoarder Link plugin
+        run: |
+          cmake -S plugins/hoarder-link -B plugins/hoarder-link/build -DHOARDER_LINK_COPY_AFTER_BUILD=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build plugins/hoarder-link/build --config Release --parallel
+
       - name: Stage ffmpeg (librubberband) and Hoarder Link plugin
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python scripts/bundle_deps.py --target ${{ matrix.target }}
+        run: python scripts/bundle_deps.py --target ${{ matrix.target }} --require-link
 
       - name: Test
         env:
@@ -86,10 +91,27 @@ jobs:
           description: Hoardr
           description-url: https://github.com/russell-merrick/hoardr
 
+      - name: Sign Hoarder Link VST3
+        if: runner.os == 'Windows'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: https://eus.codesigning.azure.net/
+          signing-account-name: nandland-signing
+          certificate-profile-name: nandland-public
+          files: ${{ github.workspace }}\bundle\windows-x64\plugins\Hoarder Link.vst3\Contents\x86_64-win\Hoarder Link.vst3
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Hoarder Link VST3
+          description-url: https://github.com/russell-merrick/hoardr
+
       - name: Build Windows installer and zip
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $signedVst3 = "bundle\windows-x64\plugins\Hoarder Link.vst3\Contents\x86_64-win\Hoarder Link.vst3"
+          $distVst3 = "dist\Hoardr\_internal\plugins\Hoarder Link.vst3\Contents\x86_64-win\Hoarder Link.vst3"
+          if (Test-Path $distVst3) { Copy-Item $signedVst3 $distVst3 -Force }
           tar -a -cf Hoardr-Windows-x64.zip -C dist Hoardr
           $ver = python -c "import hoarder; print(hoarder.__version__)"
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)?.Source
@@ -115,7 +137,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          foreach ($f in @("dist\Hoardr\Hoardr.exe", "Hoardr-Setup.exe")) {
+          foreach ($f in @("dist\Hoardr\Hoardr.exe", "Hoardr-Setup.exe", "bundle\windows-x64\plugins\Hoarder Link.vst3\Contents\x86_64-win\Hoarder Link.vst3")) {
             $sig = Get-AuthenticodeSignature -FilePath $f
             Write-Host "$f => $($sig.Status) | $($sig.SignerCertificate.Subject)"
             if ($sig.Status -ne "Valid") {
@@ -126,6 +148,8 @@ jobs:
       - name: Sign and archive macOS build
         if: runner.os == 'macOS'
         run: |
+          test -d "dist/Hoardr.app/Contents/Frameworks/plugins/Hoarder Link.vst3"
+          test -d "dist/Hoardr.app/Contents/Frameworks/plugins/Hoarder Link.component"
           codesign --force --deep --sign - dist/Hoardr.app
           dist/Hoardr.app/Contents/Frameworks/bin/ffmpeg -hide_banner -filters | grep -q rubberband
           ditto -c -k --keepParent dist/Hoardr.app Hoardr-macOS-AppleSilicon.zip

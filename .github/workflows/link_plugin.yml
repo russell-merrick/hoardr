@@ -1,0 +1,48 @@
+name: Link Plugin
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "plugins/hoarder-link/**"
+      - ".github/workflows/link_plugin.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "plugins/hoarder-link/**"
+      - ".github/workflows/link_plugin.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: link-plugin-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-link:
+    name: Build Hoarder Link (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: windows-x64
+          - os: macos-latest
+            target: darwin-arm64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Configure and build Hoarder Link
+        run: |
+          cmake -S plugins/hoarder-link -B plugins/hoarder-link/build -DHOARDER_LINK_COPY_AFTER_BUILD=OFF -DCMAKE_BUILD_TYPE=Release
+          cmake --build plugins/hoarder-link/build --config Release --parallel
+
+      - name: Verify plugin staging
+        run: python scripts/bundle_deps.py --target ${{ matrix.target }} --skip-ffmpeg --require-link

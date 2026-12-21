@@ -1,19 +1,18 @@
-"""Download and stage platform dependencies (ffmpeg with librubberband + optional Hoarder Link plugin).
+"""Stage platform dependencies (ffmpeg with librubberband + Hoarder Link plugin).
 
 Stages into:
   bundle/<target>/bin/ffmpeg[.exe]
-  bundle/<target>/plugins/Hoarder Link.vst3        (Windows & macOS, when available)
-  bundle/<target>/plugins/Hoarder Link.component   (macOS, when available)
+  bundle/<target>/plugins/Hoarder Link.vst3        (Windows & macOS, when built)
+  bundle/<target>/plugins/Hoarder Link.component   (macOS, when built)
 
 Usage:
   python scripts/bundle_deps.py --target windows-x64
-  python scripts/bundle_deps.py --target darwin-arm64
+  python scripts/bundle_deps.py --target darwin-arm64 --build-link --require-link
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import platform
 import shutil
@@ -21,21 +20,19 @@ import stat
 import subprocess
 import sys
 import tempfile
-import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 USER_AGENT = "Hoarder-Builder/1.0"
+PLUGIN_SOURCE_DIR = ROOT / "plugins" / "hoarder-link"
 
 FFMPEG_URLS = {
     "windows-x64": "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip",
     "darwin-arm64": "https://ffmpeg.martin-riedl.de/redirect/latest/macos/arm64/release/ffmpeg.zip",
     "darwin-x64": "https://ffmpeg.martin-riedl.de/redirect/latest/macos/amd64/release/ffmpeg.zip",
 }
-
-HOARDER_LINK_REPO = "russell-merrick/hoarder-link"
 
 
 def default_target() -> str:
@@ -186,16 +183,64 @@ def _copy_plugin_bundle(src: Path, dest: Path) -> None:
         shutil.copy2(src, dest)
 
 
+def _wanted_plugins(target: str) -> tuple[str, ...]:
+    if target.startswith("windows"):
+        return ("Hoarder Link.vst3",)
+    return ("Hoarder Link.vst3", "Hoarder Link.component")
+
+
+def build_hoarder_link(source_dir: Path = PLUGIN_SOURCE_DIR, *, copy_after_build: bool = False) -> Path:
+    """Configure and build the in-repo Hoarder Link CMake project in Release mode."""
+    if not (source_dir / "CMakeLists.txt").is_file():
+        raise SystemExit(f"[bundle] Hoarder Link CMakeLists.txt not found in {source_dir}")
+    build_dir = source_dir / "build"
+    copy_flag = "ON" if copy_after_build else "OFF"
+    print(f"[bundle] building Hoarder Link from {source_dir}")
+    subprocess.run(
+        [
+            "cmake",
+            "-S",
+            str(source_dir),
+            "-B",
+            str(build_dir),
+            f"-DHOARDER_LINK_COPY_AFTER_BUILD={copy_flag}",
+            "-DCMAKE_BUILD_TYPE=Release",
+        ],
+        check=True,
+    )
+    subprocess.run(
+        ["cmake", "--build", str(build_dir), "--config", "Release", "--parallel"],
+        check=True,
+    )
+    return build_dir
+
+
 def _stage_local_hoarder_link(target: str, plugins_dir: Path) -> list[Path]:
     staged: list[Path] = []
     override = os.environ.get("HOARDER_LINK_DIR")
-    roots = [Path(override)] if override else [ROOT.parent / "hoarder-link" / "build" / "HoarderLink_artefacts" / "Release"]
-    wanted = ("Hoarder Link.vst3",) if target.startswith("windows") else ("Hoarder Link.vst3", "Hoarder Link.component")
+    roots = (
+        [Path(override)]
+        if override
+        else [
+            PLUGIN_SOURCE_DIR / "build" / "HoarderLink_artefacts" / "Release",
+            PLUGIN_SOURCE_DIR / "build" / "HoarderLink_artefacts",
+            ROOT.parent / "hoarder-link" / "build" / "HoarderLink_artefacts" / "Release",
+        ]
+    )
+    wanted = _wanted_plugins(target)
+    found_names: set[str] = set()
 
     for base in roots:
-        if not base.is_dir():
+        if len(found_names) == len(wanted):
+            break
+        try:
+            if not base.is_dir():
+                continue
+        except OSError:
             continue
         for name in wanted:
+            if name in found_names:
+                continue
             for candidate in base.rglob(name):
                 # Skip inner binary inside VST3/Contents/.../Hoarder Link.vst3
                 if candidate.parent.name.lower() in {"x86_64-win", "macos"}:
@@ -204,88 +249,56 @@ def _stage_local_hoarder_link(target: str, plugins_dir: Path) -> list[Path]:
                     dest = plugins_dir / name
                     _copy_plugin_bundle(candidate, dest)
                     staged.append(dest)
+                    found_names.add(name)
                     break
     return staged
 
 
-def stage_hoarder_link(target: str, plugins_dir: Path, *, require: bool = False) -> list[Path]:
+def stage_hoarder_link(
+    target: str,
+    plugins_dir: Path,
+    *,
+    require: bool = False,
+    build: bool = False,
+) -> list[Path]:
     plugins_dir.mkdir(parents=True, exist_ok=True)
-    local = _stage_local_hoarder_link(target, plugins_dir)
-    if local:
-        for p in local:
-            print(f"[bundle] staged local plugin -> {p}")
-        return local
+    if build:
+        build_hoarder_link()
 
-    token = os.environ.get("GITHUB_TOKEN")
-    api_url = f"https://api.github.com/repos/{HOARDER_LINK_REPO}/releases/latest"
-    headers = {"User-Agent": USER_AGENT, "Accept": "application/vnd.github+json"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
+    wanted = _wanted_plugins(target)
+    staged = _stage_local_hoarder_link(target, plugins_dir)
+    for path in staged:
+        print(f"[bundle] staged local plugin -> {path}")
 
-    try:
-        req = urllib.request.Request(api_url, headers=headers)
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            release = json.load(resp)
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-        msg = f"[bundle] skipping Hoarder Link (no release found at {HOARDER_LINK_REPO}: {exc})"
-        if require:
-            raise SystemExit(msg) from exc
-        print(msg)
-        return []
-
-    prefs = ("windows", "win", "vst3") if target.startswith("windows") else ("macos", "darwin", "mac")
-    asset = None
-    for kw in prefs:
-        for item in release.get("assets") or []:
-            name = str(item.get("name") or "").lower()
-            if kw in name and name.endswith(".zip") and item.get("browser_download_url"):
-                asset = item
-                break
-        if asset:
-            break
-
-    if not asset:
-        msg = f"[bundle] skipping Hoarder Link (no {target} zip asset in latest release)"
+    staged_names = {path.name for path in staged}
+    missing = [name for name in wanted if name not in staged_names]
+    if missing:
+        msg = (
+            f"[bundle] Hoarder Link plugin(s) not built locally ({', '.join(missing)}). "
+            "Build plugins/hoarder-link with CMake or pass --build-link."
+        )
         if require:
             raise SystemExit(msg)
-        print(msg)
-        return []
-
-    staged: list[Path] = []
-    wanted = ("Hoarder Link.vst3",) if target.startswith("windows") else ("Hoarder Link.vst3", "Hoarder Link.component")
-    print(f"[bundle] downloading Hoarder Link asset {asset['name']}")
-    with tempfile.TemporaryDirectory() as tmp:
-        zpath = Path(tmp) / "hoarder-link.zip"
-        _download(asset["browser_download_url"], zpath, token=token)
-        extract_dir = Path(tmp) / "extracted"
-        with zipfile.ZipFile(zpath) as zf:
-            zf.extractall(extract_dir)
-        for name in wanted:
-            for candidate in extract_dir.rglob(name):
-                if candidate.parent.name.lower() in {"x86_64-win", "macos"}:
-                    continue
-                if candidate.is_dir():
-                    dest = plugins_dir / name
-                    _copy_plugin_bundle(candidate, dest)
-                    staged.append(dest)
-                    print(f"[bundle] staged release plugin -> {dest}")
-                    break
-
-    if require and not staged:
-        raise SystemExit(f"[bundle] expected Hoarder Link plugin(s) {wanted} in {asset['name']}")
+        if not staged:
+            print(f"[bundle] skipping Hoarder Link (not built locally; pass --build-link to build {PLUGIN_SOURCE_DIR})")
+        else:
+            print(msg)
     return staged
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Stage bundled runtime binaries and plugins for Hoarder.")
+    parser = argparse.ArgumentParser(description="Stage bundled runtime binaries and plugins for Hoardr.")
     parser.add_argument("--target", default=default_target(), choices=sorted(FFMPEG_URLS))
     parser.add_argument("--allow-system-ffmpeg", action="store_true", help="Reuse system ffmpeg if it has librubberband")
-    parser.add_argument("--require-link", action="store_true", help="Fail if Hoarder Link plugin cannot be staged")
+    parser.add_argument("--skip-ffmpeg", action="store_true", help="Skip staging ffmpeg")
+    parser.add_argument("--build-link", action="store_true", help="Build plugins/hoarder-link via CMake before staging")
+    parser.add_argument("--require-link", action="store_true", help="Fail if Hoarder Link plugin(s) cannot be staged")
     args = parser.parse_args()
 
     out_root = ROOT / "bundle" / args.target
-    stage_ffmpeg(args.target, out_root / "bin", allow_system=args.allow_system_ffmpeg)
-    stage_hoarder_link(args.target, out_root / "plugins", require=args.require_link)
+    if not args.skip_ffmpeg:
+        stage_ffmpeg(args.target, out_root / "bin", allow_system=args.allow_system_ffmpeg)
+    stage_hoarder_link(args.target, out_root / "plugins", require=args.require_link, build=args.build_link)
     return 0
 
 

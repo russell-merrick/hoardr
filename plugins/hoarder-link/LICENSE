@@ -1,0 +1,14 @@
+Hoarder Link Plugin Licensing Notice
+====================================
+
+The C++ plugin sources in this directory (`plugins/hoarder-link/`) link against
+JUCE (https://juce.com/), which is dual-licensed under the GNU Affero General
+Public License v3.0 (AGPLv3) or a commercial JUCE license.
+
+- Any compiled Hoarder Link VST3/AU binary distributed under the open-source
+  terms of JUCE is governed by AGPLv3 (or by the applicable commercial JUCE
+  license if built under one).
+- The rest of the Hoardr repository (the Python server, web UI, and build
+  scripts) is licensed under the MIT License in the repository root (`LICENSE`)
+  and communicates with this plugin solely as a separate process over a
+  localhost WebSocket (`127.0.0.1:8771`).

@@ -14,7 +14,7 @@ Your sample and preset library in one searchable list.
 - **Fast search and tagging:** Match words in the filename, folder, or pack in any order ("techno kick" finds kicks inside a Hard Techno pack). Filter by sound role (kick, clap, bass, 808, pad, keys, loop, and so on), exclude tags with `−`, combine genres, and narrow by length, BPM, or key.
 - **Samples and Serum presets together:** Switch between **All**, **Samples**, and **Presets**. Hoardr indexes audio files alongside `.fxp` (Serum 1), `.SerumPreset`, `.vstpreset`, and `.adv` files. Clicking an uncached Serum preset renders a 1-bar preview on demand and caches it for next time.
 - **Pitch, tempo, and repeat:** Pitch-shift to a target key (relative keys stay put), switch speed (`½×`, `1×`, `2×`), or set a Repeat grid from a 16th note up to 4 bars.
-- **DAW drag and Hoarder Link:** Drag any row straight into Ableton (pitched, tempo-matched, and trimmed to your Repeat setting) or right-click to copy the modified WAV. Connect [Hoarder Link](https://github.com/russell-merrick/hoarder-link) on a MIDI track in your DAW to lock previews to the live host tempo and playhead.
+- **DAW drag and Hoarder Link:** Drag any row straight into Ableton (pitched, tempo-matched, and trimmed to your Repeat setting) or right-click to copy the modified WAV. Connect [Hoarder Link](plugins/hoarder-link/README.md) on a MIDI track in your DAW to lock previews to the live host tempo and playhead.
 - **Bundles:** Drag samples and presets into named Bundles in the right sidebar (`Ctrl+Z` / `⌘Z` to undo). Bundles double as saved sessions for Reroll.
 - **Hoard folder browser:** Open the folder icon in the header to browse indexed directories, reveal them in Explorer or Finder, or hide folders from search results without touching disk.
 - **Keyboard shortcuts:** `Space` play/stop, `↑`/`↓` previous/next, `/` focus search, `F` favorite, `R` random match, `Esc` close menus.
@@ -81,4 +81,4 @@ To opt out at any time:
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+The Hoardr app (Python server, web UI, and scripts) is MIT — see [LICENSE](LICENSE). The C++/JUCE plugin in [plugins/hoarder-link/](plugins/hoarder-link/LICENSE) is a separate binary communicating over localhost WebSocket and follows JUCE's licensing terms.
